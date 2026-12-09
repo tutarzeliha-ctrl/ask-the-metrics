@@ -10,8 +10,14 @@ For each question:
      check whether the result is still the same (for example, the same metric
      reached by a different filter). Expected numbers are never stored.
 
+Relative questions ("last quarter") are resolved against the eval set's fixed
+`as_of` date, not the real date, so they have one correct answer on any day.
+
+    python -m evals.run_eval --model openai/gpt-oss-20b   # compare another model
+
 Writes evals/results/<date>_<model>.json and prints a summary.
 """
+import argparse
 import json
 import os
 from collections import defaultdict
@@ -65,17 +71,21 @@ def rounded(rows: list) -> list:
 
 def main() -> None:
     load_dotenv()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", default=os.environ.get("GROQ_MODEL"))
+    model = parser.parse_args().model
     dbt_dir = os.environ["DBT_PROJECT_DIR"]
-    model = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
     catalog = load_catalog(dbt_dir)
-    questions = yaml.safe_load((HERE / "questions.yaml").read_text(encoding="utf-8"))["questions"]
+    eval_set = yaml.safe_load((HERE / "questions.yaml").read_text(encoding="utf-8"))
+    as_of = str(eval_set["as_of"])
+    questions = eval_set["questions"]
 
     results = []
     for q in questions:
         exp = expected_selection(q)
         record = {"id": q["id"], "category": q["category"], "question": q["question"]}
         try:
-            raw = ask_model(q["question"], catalog)
+            raw = ask_model(q["question"], catalog, as_of, model)
             record["model_output"] = raw
             got = parse_selection(raw, catalog)
         except (InvalidSelection, json.JSONDecodeError) as err:
@@ -109,6 +119,7 @@ def main() -> None:
     summary = {
         "date": date.today().isoformat(),
         "model": model,
+        "as_of": as_of,
         "questions": n,
         "selection_correct": sum(r["selection_correct"] for r in results),
         "result_correct": sum(r["result_correct"] for r in results),

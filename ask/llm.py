@@ -17,6 +17,10 @@ Dimensions you may group or filter by:
 
 Time grains you may group by: {time_dimensions}
 
+Today's date is {today}. Resolve relative periods ("last quarter", "this year so far")
+against this date: a quarter is Jan-Mar, Apr-Jun, Jul-Sep or Oct-Dec; "so far this year"
+ends today.
+
 Rules:
 - "Revenue" or "sales" with no qualifier means net_revenue. "Before returns" means gross_revenue.
 - Every answerable question needs a time range. A year means YYYY-01-01 to YYYY-12-31.
@@ -31,21 +35,23 @@ Reply with one JSON object only, in this form:
   "reason": "one short sentence"}}"""
 
 
-def build_prompt(catalog: Catalog) -> str:
+def build_prompt(catalog: Catalog, today: str) -> str:
     metrics = "\n".join(f"- {name}: {desc}" for name, desc in catalog.metrics.items())
     dimensions = "\n".join(f"- {name}: {desc}" for name, desc in catalog.dimensions.items())
     return SYSTEM_PROMPT.format(
         metrics=metrics, dimensions=dimensions,
-        time_dimensions=", ".join(catalog.time_dimensions),
+        time_dimensions=", ".join(catalog.time_dimensions), today=today,
     )
 
 
-def ask_model(question: str, catalog: Catalog) -> dict:
+def ask_model(question: str, catalog: Catalog, today: str, model: str | None = None) -> dict:
+    """today: ISO date the model resolves relative periods against. The eval passes a
+    fixed date so relative questions have one correct answer on any day."""
     client = Groq(api_key=os.environ["GROQ_API_KEY"])
     response = client.chat.completions.create(
-        model=os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        model=model or os.environ["GROQ_MODEL"],
         messages=[
-            {"role": "system", "content": build_prompt(catalog)},
+            {"role": "system", "content": build_prompt(catalog, today)},
             {"role": "user", "content": question},
         ],
         response_format={"type": "json_object"},

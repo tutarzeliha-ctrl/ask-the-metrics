@@ -6,6 +6,7 @@ The number in the answer comes from MetricFlow, never from the model.
 """
 import os
 import sys
+from datetime import date
 
 from dotenv import load_dotenv
 
@@ -32,7 +33,7 @@ def main() -> None:
     question = " ".join(sys.argv[1:]) or input("Question: ")
     catalog = load_catalog(os.environ["DBT_PROJECT_DIR"])
     try:
-        sel = parse_selection(ask_model(question, catalog), catalog)
+        sel = parse_selection(ask_model(question, catalog, date.today().isoformat()), catalog)
     except InvalidSelection as err:
         print(f"Rejected the model's selection: {err}")
         return
