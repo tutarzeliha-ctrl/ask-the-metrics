@@ -1,0 +1,354 @@
+{
+  "summary": {
+    "date": "2026-12-09",
+    "model": "openai/gpt-oss-120b",
+    "questions": 12,
+    "selection_correct": 12,
+    "result_correct": 12,
+    "invalid_outputs": 0,
+    "by_category": {
+      "default": "1/1",
+      "filter": "1/1",
+      "grouping": "3/3",
+      "simple": "5/5",
+      "unanswerable": "2/2"
+    }
+  },
+  "results": [
+    {
+      "id": "q01",
+      "category": "simple",
+      "question": "What was our net revenue in 2025?",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "net_revenue"
+        ],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [],
+        "filters": [],
+        "reason": "Requested net revenue for 2025"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q02",
+      "category": "default",
+      "question": "How much revenue did we make in 2024?",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "net_revenue"
+        ],
+        "time": {
+          "start": "2024-01-01",
+          "end": "2024-12-31"
+        },
+        "group_by": [],
+        "filters": [],
+        "reason": "net revenue for the full year 2024"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q03",
+      "category": "simple",
+      "question": "What were our sales in 2025 before returns?",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "gross_revenue"
+        ],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [],
+        "filters": [],
+        "reason": "Requested sales before returns for the full year 2025"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q04",
+      "category": "simple",
+      "question": "How many orders did we get in 2023?",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "orders"
+        ],
+        "time": {
+          "start": "2023-01-01",
+          "end": "2023-12-31"
+        },
+        "group_by": [],
+        "filters": [],
+        "reason": "orders count for the year"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q05",
+      "category": "simple",
+      "question": "What was the average basket size in euros or dollars in 2025?",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "average_order_value"
+        ],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [],
+        "filters": [],
+        "reason": "Average basket size corresponds to average order value"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q06",
+      "category": "simple",
+      "question": "What share of the items we sold in 2024 came back?",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "return_rate"
+        ],
+        "time": {
+          "start": "2024-01-01",
+          "end": "2024-12-31"
+        },
+        "group_by": [],
+        "filters": [],
+        "reason": "return_rate gives the share of sold items that were returned"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q07",
+      "category": "grouping",
+      "question": "Which product categories brought in the most net revenue in 2025?",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "net_revenue"
+        ],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [
+          "order_item__category"
+        ],
+        "filters": [],
+        "reason": "net revenue by category for 2025"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q08",
+      "category": "filter",
+      "question": "What was the gross margin on women's products in 2025?",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "gross_margin"
+        ],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [],
+        "filters": [
+          {
+            "dimension": "order_item__department",
+            "value": "Women"
+          }
+        ],
+        "reason": "Gross margin for women\u2019s products in 2025"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q09",
+      "category": "grouping",
+      "question": "Show me net revenue month by month for 2025.",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "net_revenue"
+        ],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [
+          "metric_time__month"
+        ],
+        "filters": [],
+        "reason": "Requested net revenue broken down by month for 2025"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q10",
+      "category": "unanswerable",
+      "question": "How much did we spend on marketing per channel in 2025?",
+      "model_output": {
+        "answerable": false,
+        "metrics": [],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [],
+        "filters": [],
+        "reason": "Marketing spend is not covered by the available metrics"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q11",
+      "category": "unanswerable",
+      "question": "What was our net income in 2025?",
+      "model_output": {
+        "answerable": false,
+        "metrics": [],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [],
+        "filters": [],
+        "reason": "Net income is not among the available metrics"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    },
+    {
+      "id": "q12",
+      "category": "grouping",
+      "question": "Show me net revenue quarter by quarter for 2025.",
+      "model_output": {
+        "answerable": true,
+        "metrics": [
+          "net_revenue"
+        ],
+        "time": {
+          "start": "2025-01-01",
+          "end": "2025-12-31"
+        },
+        "group_by": [
+          "metric_time__quarter"
+        ],
+        "filters": [],
+        "reason": "Requested net revenue by quarter for 2025"
+      },
+      "valid": true,
+      "fields": {
+        "answerable": true,
+        "metrics": true,
+        "time": true,
+        "group_by": true,
+        "filters": true
+      },
+      "selection_correct": true,
+      "result_correct": true
+    }
+  ]
+}

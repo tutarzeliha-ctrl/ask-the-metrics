@@ -1,0 +1,129 @@
+"""Score the assistant on evals/questions.yaml.
+
+    python -m evals.run_eval
+
+For each question:
+  1. Ask the model for a selection and validate it.
+  2. Score the selection field by field against the expected one
+     (answerable, metrics, time, group_by, filters).
+  3. If the selection differs, run both through MetricFlow on today's data and
+     check whether the result is still the same (for example, the same metric
+     reached by a different filter). Expected numbers are never stored.
+
+Writes evals/results/<date>_<model>.json and prints a summary.
+"""
+import json
+import os
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+import yaml
+from dotenv import load_dotenv
+
+from ask.catalog import load_catalog
+from ask.llm import ask_model
+from ask.metricflow import run_query
+from ask.selection import InvalidSelection, Selection, parse_selection
+
+HERE = Path(__file__).parent
+
+
+def expected_selection(q: dict) -> Selection:
+    exp = q["expected"]
+    if exp.get("answerable") is False:
+        return Selection(answerable=False)
+    return Selection(
+        answerable=True,
+        metrics=exp["metrics"],
+        start=str(exp["time"]["start"]),
+        end=str(exp["time"]["end"]),
+        group_by=exp.get("group_by", []),
+        filters=exp.get("filters", []),
+    )
+
+
+def compare(exp: Selection, got: Selection) -> dict:
+    fields = {"answerable": exp.answerable == got.answerable}
+    if exp.answerable and got.answerable:
+        fields["metrics"] = sorted(exp.metrics) == sorted(got.metrics)
+        fields["time"] = (exp.start, exp.end) == (got.start, got.end)
+        fields["group_by"] = sorted(exp.group_by) == sorted(got.group_by)
+        key = lambda f: (f["dimension"], str(f["value"]))
+        fields["filters"] = sorted(map(key, exp.filters)) == sorted(map(key, got.filters))
+    return fields
+
+
+def rounded(rows: list) -> list:
+    def norm(v):
+        try:
+            return round(float(v), 2)
+        except ValueError:
+            return v
+    return sorted(tuple(sorted((k, norm(v)) for k, v in r.items())) for r in rows)
+
+
+def main() -> None:
+    load_dotenv()
+    dbt_dir = os.environ["DBT_PROJECT_DIR"]
+    model = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
+    catalog = load_catalog(dbt_dir)
+    questions = yaml.safe_load((HERE / "questions.yaml").read_text(encoding="utf-8"))["questions"]
+
+    results = []
+    for q in questions:
+        exp = expected_selection(q)
+        record = {"id": q["id"], "category": q["category"], "question": q["question"]}
+        try:
+            raw = ask_model(q["question"], catalog)
+            record["model_output"] = raw
+            got = parse_selection(raw, catalog)
+        except (InvalidSelection, json.JSONDecodeError) as err:
+            record.update(valid=False, error=str(err), selection_correct=False, result_correct=False)
+            results.append(record)
+            print(f"{q['id']}  INVALID  {err}")
+            continue
+
+        fields = compare(exp, got)
+        selection_correct = all(fields.values())
+        result_correct = selection_correct
+        if not selection_correct and exp.answerable and got.answerable:
+            # Different selection: does it still give today's correct numbers?
+            try:
+                result_correct = rounded(run_query(exp, dbt_dir)) == rounded(run_query(got, dbt_dir))
+            except RuntimeError as err:
+                record["query_error"] = str(err)[:500]
+                result_correct = False
+
+        record.update(valid=True, fields=fields,
+                      selection_correct=selection_correct, result_correct=result_correct)
+        results.append(record)
+        wrong = [k for k, ok in fields.items() if not ok]
+        print(f"{q['id']}  {'OK   ' if selection_correct else 'WRONG'}  {', '.join(wrong)}")
+
+    by_cat = defaultdict(lambda: [0, 0])
+    for r in results:
+        by_cat[r["category"]][0] += r["selection_correct"]
+        by_cat[r["category"]][1] += 1
+    n = len(results)
+    summary = {
+        "date": date.today().isoformat(),
+        "model": model,
+        "questions": n,
+        "selection_correct": sum(r["selection_correct"] for r in results),
+        "result_correct": sum(r["result_correct"] for r in results),
+        "invalid_outputs": sum(not r["valid"] for r in results),
+        "by_category": {c: f"{ok}/{total}" for c, (ok, total) in sorted(by_cat.items())},
+    }
+    print("\n" + json.dumps(summary, indent=2))
+
+    out_dir = HERE / "results"
+    out_dir.mkdir(exist_ok=True)
+    out = out_dir / f"{summary['date']}_{model.replace('/', '_')}.json"
+    out.write_text(json.dumps({"summary": summary, "results": results}, indent=2, default=str),
+                   encoding="utf-8")
+    print(f"Saved {out}")
+
+
+if __name__ == "__main__":
+    main()

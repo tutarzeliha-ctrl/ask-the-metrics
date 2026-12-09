@@ -1,0 +1,7 @@
+dbt-core==1.12.8
+dbt-bigquery==1.12.5
+dbt-metricflow[dbt-bigquery]==0.16.0
+groq==1.7.0
+python-dotenv==1.2.4
+PyYAML==6.0.4
+pytest==8.4.2
