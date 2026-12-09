@@ -1,0 +1,44 @@
+{
+  "refreshed_at": "2026-12-09",
+  "metric": "gross_revenue",
+  "values": {
+    "order_item__item_status": [
+      "complete",
+      "processing",
+      "returned",
+      "shipped"
+    ],
+    "order_item__category": [
+      "Accessories",
+      "Active",
+      "Blazers & Jackets",
+      "Clothing Sets",
+      "Dresses",
+      "Fashion Hoodies & Sweatshirts",
+      "Intimates",
+      "Jeans",
+      "Jumpsuits & Rompers",
+      "Leggings",
+      "Maternity",
+      "Outerwear & Coats",
+      "Pants",
+      "Pants & Capris",
+      "Plus",
+      "Shorts",
+      "Skirts",
+      "Sleep & Lounge",
+      "Socks",
+      "Socks & Hosiery",
+      "Suits",
+      "Suits & Sport Coats",
+      "Sweaters",
+      "Swim",
+      "Tops & Tees",
+      "Underwear"
+    ],
+    "order_item__department": [
+      "Men",
+      "Women"
+    ]
+  }
+}

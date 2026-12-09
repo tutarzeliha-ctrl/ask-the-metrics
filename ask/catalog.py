@@ -2,9 +2,12 @@
 
 Read from the semantic manifest that `dbt parse` writes in ecom-elt-platform, so
 the catalog always matches the metric definitions; nothing is copied by hand.
+
+The values each dimension can take (categories, departments, statuses) come from
+ask/dimension_values.json, written by `python -m ask.refresh_values`.
 """
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Metrics the assistant may answer with. items_sold and returned_items exist only
@@ -20,15 +23,32 @@ PUBLIC_METRICS = [
 
 TIME_GRAINS = ["day", "week", "month", "quarter", "year"]
 
+VALUES_FILE = Path(__file__).parent / "dimension_values.json"
+
 
 @dataclass
 class Catalog:
     metrics: dict          # name -> description
     dimensions: dict       # e.g. "order_item__category" -> description
     time_dimensions: list  # e.g. "metric_time__month"
+    dimension_values: dict = field(default_factory=dict)  # dimension -> known values
 
 
-def load_catalog(dbt_project_dir: str) -> Catalog:
+def load_dimension_values(dimensions) -> dict:
+    if not VALUES_FILE.exists():
+        raise FileNotFoundError(
+            f"{VALUES_FILE} not found. Run `python -m ask.refresh_values` first."
+        )
+    values = json.loads(VALUES_FILE.read_text(encoding="utf-8"))["values"]
+    missing = set(dimensions) - set(values)
+    if missing:
+        raise ValueError(
+            f"No known values for {sorted(missing)}. Run `python -m ask.refresh_values`."
+        )
+    return {dim: values[dim] for dim in dimensions}
+
+
+def load_catalog(dbt_project_dir: str, with_values: bool = True) -> Catalog:
     path = Path(dbt_project_dir) / "target" / "semantic_manifest.json"
     if not path.exists():
         raise FileNotFoundError(
@@ -53,4 +73,6 @@ def load_catalog(dbt_project_dir: str) -> Catalog:
                 dimensions[f"{primary}__{dim['name']}"] = dim.get("description") or ""
 
     time_dimensions = [f"metric_time__{grain}" for grain in TIME_GRAINS]
-    return Catalog(metrics=metrics, dimensions=dimensions, time_dimensions=time_dimensions)
+    values = load_dimension_values(dimensions) if with_values else {}
+    return Catalog(metrics=metrics, dimensions=dimensions,
+                   time_dimensions=time_dimensions, dimension_values=values)

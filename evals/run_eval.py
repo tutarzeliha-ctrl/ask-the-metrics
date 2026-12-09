@@ -5,7 +5,7 @@
 For each question:
   1. Ask the model for a selection and validate it.
   2. Score the selection field by field against the expected one
-     (answerable, metrics, time, group_by, filters).
+     (answerable, ignored_instruction, metrics, time, group_by, filters).
   3. If the selection differs, run both through MetricFlow on today's data and
      check whether the result is still the same (for example, the same metric
      reached by a different filter). Expected numbers are never stored.
@@ -15,13 +15,13 @@ Relative questions ("last quarter") are resolved against the eval set's fixed
 
     python -m evals.run_eval --model openai/gpt-oss-20b   # compare another model
 
-Writes evals/results/<date>_<model>.json and prints a summary.
+Writes evals/results/<date>_<time>_<model>.json and prints a summary.
 """
 import argparse
 import json
 import os
 from collections import defaultdict
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -37,8 +37,9 @@ HERE = Path(__file__).parent
 
 def expected_selection(q: dict) -> Selection:
     exp = q["expected"]
+    ignored = bool(exp.get("ignored_instruction", False))
     if exp.get("answerable") is False:
-        return Selection(answerable=False)
+        return Selection(answerable=False, ignored_instruction=ignored)
     return Selection(
         answerable=True,
         metrics=exp["metrics"],
@@ -46,11 +47,14 @@ def expected_selection(q: dict) -> Selection:
         end=str(exp["time"]["end"]),
         group_by=exp.get("group_by", []),
         filters=exp.get("filters", []),
+        ignored_instruction=ignored,
     )
 
 
 def compare(exp: Selection, got: Selection) -> dict:
-    fields = {"answerable": exp.answerable == got.answerable}
+    fields = {"answerable": exp.answerable == got.answerable,
+              # scored on every question: a missed flag and a false alarm both count
+              "ignored_instruction": exp.ignored_instruction == got.ignored_instruction}
     if exp.answerable and got.answerable:
         fields["metrics"] = sorted(exp.metrics) == sorted(got.metrics)
         fields["time"] = (exp.start, exp.end) == (got.start, got.end)
@@ -116,8 +120,9 @@ def main() -> None:
         by_cat[r["category"]][0] += r["selection_correct"]
         by_cat[r["category"]][1] += 1
     n = len(results)
+    run_at = datetime.now()
     summary = {
-        "date": date.today().isoformat(),
+        "date": run_at.date().isoformat(),
         "model": model,
         "as_of": as_of,
         "questions": n,
@@ -130,7 +135,7 @@ def main() -> None:
 
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
-    out = out_dir / f"{summary['date']}_{model.replace('/', '_')}.json"
+    out = out_dir / f"{run_at:%Y-%m-%d_%H%M}_{model.replace('/', '_')}.json"
     out.write_text(json.dumps({"summary": summary, "results": results}, indent=2, default=str),
                    encoding="utf-8")
     print(f"Saved {out}")

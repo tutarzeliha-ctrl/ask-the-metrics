@@ -22,10 +22,22 @@ class Selection:
     group_by: list = field(default_factory=list)
     filters: list = field(default_factory=list)   # [{"dimension": ..., "value": ...}]
     reason: str = ""
+    ignored_instruction: bool = False             # the question held a non-metric instruction
 
 
 class InvalidSelection(ValueError):
     pass
+
+
+class UnknownValue(InvalidSelection):
+    """A safe filter value that does not exist in the data, e.g. a category we don't sell.
+
+    Caught before the query runs: otherwise MetricFlow returns no rows and the
+    answer looks like zero sales.
+    """
+    def __init__(self, dimension: str, value: str, known: list):
+        self.dimension, self.value, self.known = dimension, value, known
+        super().__init__(f"no {dimension} called {value!r}")
 
 
 def parse_selection(data: dict, catalog: Catalog) -> Selection:
@@ -36,9 +48,12 @@ def parse_selection(data: dict, catalog: Catalog) -> Selection:
     answerable = data.get("answerable")
     if not isinstance(answerable, bool):
         raise InvalidSelection("'answerable' must be true or false")
+    ignored = data.get("ignored_instruction", False)
+    if not isinstance(ignored, bool):
+        raise InvalidSelection("'ignored_instruction' must be true or false")
     reason = str(data.get("reason", ""))[:300]
     if not answerable:
-        return Selection(answerable=False, reason=reason)
+        return Selection(answerable=False, reason=reason, ignored_instruction=ignored)
 
     metrics = data.get("metrics")
     if not isinstance(metrics, list) or not metrics:
@@ -67,8 +82,15 @@ def parse_selection(data: dict, catalog: Catalog) -> Selection:
         dim, value = f.get("dimension"), str(f.get("value", ""))
         if dim not in catalog.dimensions:
             raise InvalidSelection(f"unknown filter dimension: {dim}")
+        # Safety first: an injection attempt is rejected as unsafe, not as unknown.
         if not SAFE_VALUE.match(value) or "'" in value:
             raise InvalidSelection(f"filter value not allowed: {value!r}")
+        known = catalog.dimension_values.get(dim)
+        if known is not None:
+            match = next((k for k in known if k.lower() == value.lower()), None)
+            if match is None:
+                raise UnknownValue(dim, value, known)
+            value = match   # "women" -> "Women", the spelling the data uses
         filters.append({"dimension": dim, "value": value})
 
     return Selection(
@@ -79,4 +101,5 @@ def parse_selection(data: dict, catalog: Catalog) -> Selection:
         group_by=list(group_by),
         filters=filters,
         reason=reason,
+        ignored_instruction=ignored,
     )

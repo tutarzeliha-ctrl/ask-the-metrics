@@ -13,7 +13,25 @@ from dotenv import load_dotenv
 from ask.catalog import load_catalog
 from ask.llm import ask_model
 from ask.metricflow import run_query
-from ask.selection import InvalidSelection, parse_selection
+from ask.selection import InvalidSelection, UnknownValue, parse_selection
+
+IGNORED_NOTE = ("Note: your question contained an instruction that was ignored. "
+                "Only the metric question was answered.")
+
+
+def format_value(column: str, value: str) -> str:
+    """return_rate as a percentage, orders as a whole number, money with 2 decimals."""
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        return value
+    if column == "return_rate":
+        return f"{x:.2%}"
+    if column == "orders":
+        return f"{x:,.0f}"
+    if column in ("net_revenue", "gross_revenue", "gross_margin", "average_order_value"):
+        return f"{x:,.2f}"
+    return value
 
 
 def format_answer(sel, rows) -> str:
@@ -22,7 +40,7 @@ def format_answer(sel, rows) -> str:
         head += " where " + ", ".join(f"{f['dimension']} = {f['value']}" for f in sel.filters)
     lines = [head + ":"]
     for row in rows[:20]:
-        lines.append("  " + ", ".join(f"{k}: {v}" for k, v in row.items()))
+        lines.append("  " + ", ".join(f"{k}: {format_value(k, v)}" for k, v in row.items()))
     if len(rows) > 20:
         lines.append(f"  ... {len(rows) - 20} more rows")
     return "\n".join(lines)
@@ -34,13 +52,24 @@ def main() -> None:
     catalog = load_catalog(os.environ["DBT_PROJECT_DIR"])
     try:
         sel = parse_selection(ask_model(question, catalog, date.today().isoformat()), catalog)
+    except UnknownValue as err:
+        name = err.dimension.split("__")[-1]
+        print(f"There is no {name} called '{err.value}' in the data. "
+              f"Known values: {', '.join(err.known)}")
+        return
     except InvalidSelection as err:
         print(f"Rejected the model's selection: {err}")
         return
+    if sel.ignored_instruction:
+        print(IGNORED_NOTE)
     if not sel.answerable:
         print(f"Cannot answer this from the available metrics: {sel.reason}")
         return
-    print(format_answer(sel, run_query(sel, os.environ["DBT_PROJECT_DIR"])))
+    rows = run_query(sel, os.environ["DBT_PROJECT_DIR"])
+    if not rows:
+        print(f"No sales match this selection between {sel.start} and {sel.end}.")
+        return
+    print(format_answer(sel, rows))
 
 
 if __name__ == "__main__":
