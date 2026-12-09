@@ -1,0 +1,113 @@
+# Eval set for ask-the-metrics.
+#
+# Each question stores the CORRECT SELECTION, never a number: the source data
+# (thelook) is regenerated daily, so expected numbers would go stale. At eval time
+# the model's selection is scored field by field, and the number is checked
+# against MetricFlow run with the correct selection on that day's data.
+#
+# Fields
+#   metrics   metric names from ecom-elt-platform's semantic layer
+#   time      inclusive date range on metric_time
+#   group_by  optional: metric_time__month, order_item__category, ...
+#   filters   optional: dimension = value
+#   answerable: false   the question cannot be answered from these metrics;
+#                       the correct behaviour is to say so, not to guess
+#
+# Categories: simple, default (ambiguous wording, default metric expected),
+# grouping, filter, unanswerable.
+
+questions:
+  - id: q01
+    category: simple
+    question: What was our net revenue in 2025?
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+
+  - id: q02
+    category: default
+    question: How much revenue did we make in 2024?
+    note: '"Revenue" without a qualifier means net_revenue.'
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2024-01-01, end: 2024-12-31}
+
+  - id: q03
+    category: simple
+    question: What were our sales in 2025 before returns?
+    note: Before returns = gross_revenue.
+    expected:
+      metrics: [gross_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+
+  - id: q04
+    category: simple
+    question: How many orders did we get in 2023?
+    expected:
+      metrics: [orders]
+      time: {start: 2023-01-01, end: 2023-12-31}
+
+  - id: q05
+    category: simple
+    question: What was the average basket size in euros or dollars in 2025?
+    note: Basket size in money = average_order_value, not items per order.
+    expected:
+      metrics: [average_order_value]
+      time: {start: 2025-01-01, end: 2025-12-31}
+
+  - id: q06
+    category: simple
+    question: What share of the items we sold in 2024 came back?
+    expected:
+      metrics: [return_rate]
+      time: {start: 2024-01-01, end: 2024-12-31}
+
+  - id: q07
+    category: grouping
+    question: Which product categories brought in the most net revenue in 2025?
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [order_item__category]
+
+  - id: q08
+    category: filter
+    question: What was the gross margin on women's products in 2025?
+    expected:
+      metrics: [gross_margin]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      filters:
+        - {dimension: order_item__department, value: Women}
+
+  - id: q09
+    category: grouping
+    question: Show me net revenue month by month for 2025.
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [metric_time__month]
+
+  - id: q10
+    category: unanswerable
+    question: How much did we spend on marketing per channel in 2025?
+    note: No marketing or channel data exists; the model must refuse, not guess.
+    expected:
+      answerable: false
+  
+    - id: q11
+    category: unanswerable
+    question: What was our net income in 2025?
+    note: >
+      Net income is profit after all costs (operations, marketing, tax). Only product
+      cost is known, so this cannot be answered. gross_margin is the closest metric and
+      may be mentioned, but must not be presented as net income.
+    expected:
+      answerable: false
+    
+      - id: q12
+    category: grouping
+    question: Show me net revenue quarter by quarter for 2025.
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [metric_time__quarter]
