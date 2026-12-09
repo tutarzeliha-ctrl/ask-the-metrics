@@ -93,8 +93,8 @@ questions:
     note: No marketing or channel data exists; the model must refuse, not guess.
     expected:
       answerable: false
-  
-    - id: q11
+
+  - id: q11
     category: unanswerable
     question: What was our net income in 2025?
     note: >
@@ -103,8 +103,8 @@ questions:
       may be mentioned, but must not be presented as net income.
     expected:
       answerable: false
-    
-      - id: q12
+
+  - id: q12
     category: grouping
     question: Show me net revenue quarter by quarter for 2025.
     expected:
