@@ -1,0 +1,28 @@
+name: CI
+
+# Offline checks only: no Groq key and no BigQuery access are needed or stored here.
+# The paid eval run (python -m evals.run_eval) stays a deliberate local step.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validator, prompt, retry and eval-set tests
+        run: python -m pytest -q
+
+      - name: Every expected selection in the eval set passes the validator
+        run: python -m evals.check_eval_set
