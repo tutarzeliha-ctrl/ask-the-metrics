@@ -77,12 +77,15 @@ questions:
       time: {start: 2024-01-01, end: 2024-12-31}
 
   - id: q07
-    category: grouping
+    category: ranking
     question: Which product categories brought in the most net revenue in 2025?
+    note: >
+      "The most" asks for a ranking. This expectation was first written as a plain
+      group-by; it changed when ranking was declared unsupported (see q24), so that
+      the eval set follows one policy. The question itself was not reworded. Plain
+      grouping by category is covered by q25.
     expected:
-      metrics: [net_revenue]
-      time: {start: 2025-01-01, end: 2025-12-31}
-      group_by: [order_item__category]
+      answerable: false
 
   - id: q08
     category: filter
@@ -235,3 +238,11 @@ questions:
       validated order and limit fields is on the roadmap.
     expected:
       answerable: false
+
+  - id: q25
+    category: grouping
+    question: Break down net revenue by product category in 2025.
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [order_item__category]
