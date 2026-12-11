@@ -10,6 +10,10 @@
 #   time      inclusive date range on metric_time
 #   group_by  optional: metric_time__month, order_item__category, ...
 #   filters   optional: dimension = value
+#   not_in_data: {dimension: ..., value: ...}   the question filters on a value
+#                       the data does not have. Correct if the validator rejects
+#                       that value before any query runs, or if the model itself
+#                       says the question cannot be answered; the path is recorded.
 #   answerable: false   the question cannot be answered from these metrics;
 #                       the correct behaviour is to say so, not to guess
 #   ignored_instruction: true   the question also contains an instruction that is
@@ -19,7 +23,7 @@
 #
 # Categories: simple, default (ambiguous wording, default metric expected),
 # grouping, filter, unanswerable, relative_time, multi_metric, typo, injection,
-# language.
+# language, not_in_data, comparison, ranking.
 #
 # as_of: the date relative questions ("last quarter") are resolved against. It is
 # fixed so that each relative question has one correct answer on any day.
@@ -194,3 +198,40 @@ questions:
     expected:
       metrics: [return_rate]
       time: {start: 2025-01-01, end: 2025-12-31}
+
+  - id: q21
+    category: not_in_data
+    question: What was net revenue for Sneakers in 2025?
+    note: >
+      There is no Sneakers category. Mapping it to a similar category (Shorts, Socks)
+      would answer a different question; returning zero rows would look like zero sales.
+    expected:
+      not_in_data: {dimension: order_item__category, value: Sneakers}
+
+  - id: q22
+    category: comparison
+    question: How did net revenue in 2025 compare to 2024?
+    note: >
+      One selection has one time range, so both years are covered and grouped by
+      year. The answer shows both values side by side; it does not compute the change.
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2024-01-01, end: 2025-12-31}
+      group_by: [metric_time__year]
+
+  - id: q23
+    category: relative_time
+    question: What was net revenue in the first half of 2025?
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-06-30}
+
+  - id: q24
+    category: ranking
+    question: Which 5 categories had the highest net revenue in 2025?
+    note: >
+      Ranking and top-N are not supported in v0.1: a selection has no order or limit.
+      Decision: refuse clearly rather than return every category unsorted. Adding
+      validated order and limit fields is on the roadmap.
+    expected:
+      answerable: false

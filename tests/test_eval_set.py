@@ -27,6 +27,9 @@ def test_every_question_has_the_required_fields():
         assert isinstance(exp.get("ignored_instruction", False), bool), q["id"]
         if exp.get("answerable") is False:
             continue
+        if "not_in_data" in exp:
+            assert set(exp["not_in_data"]) == {"dimension", "value"}, q["id"]
+            continue
         assert exp["metrics"], q["id"]
         start, end = exp["time"]["start"], exp["time"]["end"]
         assert isinstance(start, date) and isinstance(end, date) and start <= end, q["id"]

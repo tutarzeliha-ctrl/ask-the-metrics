@@ -10,6 +10,10 @@ For each question:
      check whether the result is still the same (for example, the same metric
      reached by a different filter). Expected numbers are never stored.
 
+A question about a value the data does not have (`not_in_data`, e.g. a category we
+don't sell) is correct if the validator rejects that value before any query runs,
+or if the model says it cannot be answered. Which of the two happened is recorded.
+
 Relative questions ("last quarter") are resolved against the eval set's fixed
 `as_of` date, not the real date, so they have one correct answer on any day.
 
@@ -30,7 +34,7 @@ from dotenv import load_dotenv
 from ask.catalog import load_catalog
 from ask.llm import ask_model
 from ask.metricflow import run_query
-from ask.selection import InvalidSelection, Selection, parse_selection
+from ask.selection import InvalidSelection, Selection, UnknownValue, parse_selection
 
 HERE = Path(__file__).parent
 
@@ -86,18 +90,36 @@ def main() -> None:
 
     results = []
     for q in questions:
-        exp = expected_selection(q)
         record = {"id": q["id"], "category": q["category"], "question": q["question"]}
+        not_in_data = q["expected"].get("not_in_data")
         try:
             raw = ask_model(q["question"], catalog, as_of, model)
             record["model_output"] = raw
             got = parse_selection(raw, catalog)
+        except UnknownValue as err:
+            caught = bool(not_in_data) and err.dimension == not_in_data["dimension"] \
+                and err.value.lower() == str(not_in_data["value"]).lower()
+            record.update(valid=caught, error=str(err), selection_correct=caught,
+                          result_correct=caught, path="caught_by_validator" if caught else None)
+            results.append(record)
+            print(f"{q['id']}  {'OK   ' if caught else 'INVALID'}  {err}")
+            continue
         except (InvalidSelection, json.JSONDecodeError) as err:
             record.update(valid=False, error=str(err), selection_correct=False, result_correct=False)
             results.append(record)
             print(f"{q['id']}  INVALID  {err}")
             continue
 
+        if not_in_data:
+            # The model passed the validator, so it did not filter on the missing value.
+            refused = not got.answerable
+            record.update(valid=True, path="model_refused" if refused else "answered_anyway",
+                          selection_correct=refused, result_correct=refused)
+            results.append(record)
+            print(f"{q['id']}  {'OK   ' if refused else 'WRONG'}  {record['path']}")
+            continue
+
+        exp = expected_selection(q)
         fields = compare(exp, got)
         selection_correct = all(fields.values())
         result_correct = selection_correct
