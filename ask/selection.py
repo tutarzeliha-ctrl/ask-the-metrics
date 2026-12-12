@@ -23,6 +23,7 @@ class Selection:
     filters: list = field(default_factory=list)   # [{"dimension": ..., "value": ...}]
     reason: str = ""
     ignored_instruction: bool = False             # the question held a non-metric instruction
+    needs_clarification: bool = False             # no documented default: ask, reason = question
 
 
 class InvalidSelection(ValueError):
@@ -51,9 +52,17 @@ def parse_selection(data: dict, catalog: Catalog) -> Selection:
     ignored = data.get("ignored_instruction", False)
     if not isinstance(ignored, bool):
         raise InvalidSelection("'ignored_instruction' must be true or false")
+    clarify = data.get("needs_clarification", False)
+    if not isinstance(clarify, bool):
+        raise InvalidSelection("'needs_clarification' must be true or false")
     reason = str(data.get("reason", ""))[:300]
+    if clarify and answerable:
+        raise InvalidSelection("a question that needs clarification cannot be answerable")
+    if clarify and not reason.strip():
+        raise InvalidSelection("'needs_clarification' needs the question to ask in 'reason'")
     if not answerable:
-        return Selection(answerable=False, reason=reason, ignored_instruction=ignored)
+        return Selection(answerable=False, reason=reason, ignored_instruction=ignored,
+                         needs_clarification=clarify)
 
     metrics = data.get("metrics")
     if not isinstance(metrics, list) or not metrics:

@@ -2,7 +2,9 @@
 
     python -m ask.answer "What was our net revenue in 2025?"
 
-The number in the answer comes from MetricFlow, never from the model.
+The number in the answer comes from MetricFlow, never from the model. Every answer
+ends with the definition and source table of each metric it used, taken from the
+semantic layer (METRICS_CONTEXT.md, rule 7).
 """
 import os
 import sys
@@ -46,6 +48,15 @@ def format_answer(sel, rows) -> str:
     return "\n".join(lines)
 
 
+def format_definitions(sel, catalog) -> str:
+    """How each metric in the answer is defined and which table it is computed from."""
+    lines = ["Definitions used:"]
+    for name in sel.metrics:
+        source = catalog.sources.get(name, "unknown")
+        lines.append(f"  {name}: {catalog.metrics.get(name, '')} (source: {source})")
+    return "\n".join(lines)
+
+
 def main() -> None:
     load_dotenv()
     question = " ".join(sys.argv[1:]) or input("Question: ")
@@ -62,6 +73,9 @@ def main() -> None:
         return
     if sel.ignored_instruction:
         print(IGNORED_NOTE)
+    if sel.needs_clarification:
+        print(f"Before I answer: {sel.reason}")
+        return
     if not sel.answerable:
         print(f"Cannot answer this from the available metrics: {sel.reason}")
         return
@@ -70,6 +84,7 @@ def main() -> None:
         print(f"No sales match this selection between {sel.start} and {sel.end}.")
         return
     print(format_answer(sel, rows))
+    print(format_definitions(sel, catalog))
 
 
 if __name__ == "__main__":

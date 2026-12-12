@@ -32,6 +32,7 @@ class Catalog:
     dimensions: dict       # e.g. "order_item__category" -> description
     time_dimensions: list  # e.g. "metric_time__month"
     dimension_values: dict = field(default_factory=dict)  # dimension -> known values
+    sources: dict = field(default_factory=dict)  # metric -> table it is computed from
 
 
 def load_dimension_values(dimensions) -> dict:
@@ -46,6 +47,29 @@ def load_dimension_values(dimensions) -> dict:
             f"No known values for {sorted(missing)}. Run `python -m ask.refresh_values`."
         )
     return {dim: values[dim] for dim in dimensions}
+
+
+def metric_sources(manifest: dict, names) -> dict:
+    """metric -> the table it is computed from, followed through ratio metrics
+    (numerator/denominator) down to the measure's semantic model."""
+    measure_table = {
+        measure["name"]: model["node_relation"]["alias"]
+        for model in manifest["semantic_models"]
+        for measure in model["measures"]
+    }
+    by_name = {m["name"]: m for m in manifest["metrics"]}
+
+    def tables(name):
+        params = by_name[name]["type_params"]
+        if params.get("measure"):
+            return {measure_table[params["measure"]["name"]]}
+        found = set()
+        for part in ("numerator", "denominator"):
+            if params.get(part):
+                found |= tables(params[part]["name"])
+        return found
+
+    return {name: ", ".join(sorted(tables(name))) for name in names}
 
 
 def load_catalog(dbt_project_dir: str, with_values: bool = True) -> Catalog:
@@ -75,4 +99,5 @@ def load_catalog(dbt_project_dir: str, with_values: bool = True) -> Catalog:
     time_dimensions = [f"metric_time__{grain}" for grain in TIME_GRAINS]
     values = load_dimension_values(dimensions) if with_values else {}
     return Catalog(metrics=metrics, dimensions=dimensions,
-                   time_dimensions=time_dimensions, dimension_values=values)
+                   time_dimensions=time_dimensions, dimension_values=values,
+                   sources=metric_sources(manifest, metrics))

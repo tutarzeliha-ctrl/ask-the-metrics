@@ -43,8 +43,11 @@ def main() -> int:
             elif str(nid["value"]).lower() in (k.lower() for k in known):
                 problems.append(f"{q['id']}: {nid['value']!r} does exist in the data")
             continue
-        data = {"answerable": exp.get("answerable", True),
-                "ignored_instruction": exp.get("ignored_instruction", False)}
+        clarify = exp.get("needs_clarification", False)
+        data = {"answerable": False if clarify else exp.get("answerable", True),
+                "ignored_instruction": exp.get("ignored_instruction", False),
+                "needs_clarification": clarify,
+                "reason": "expected clarification" if clarify else ""}
         if data["answerable"]:
             data.update(metrics=exp["metrics"],
                         time={"start": str(exp["time"]["start"]), "end": str(exp["time"]["end"])},

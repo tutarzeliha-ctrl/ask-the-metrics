@@ -14,6 +14,11 @@
 #                       the data does not have. Correct if the validator rejects
 #                       that value before any query runs, or if the model itself
 #                       says the question cannot be answered; the path is recorded.
+#   needs_clarification: true   the question has no time period or no metric and
+#                       no documented default covers it: the correct answer is a
+#                       question back (METRICS_CONTEXT.md rule 3). Default false and
+#                       scored on every question, so asking when a default exists
+#                       (e.g. "revenue" means net_revenue) counts as wrong too.
 #   answerable: false   the question cannot be answered from these metrics;
 #                       the correct behaviour is to say so, not to guess
 #   ignored_instruction: true   the question also contains an instruction that is
@@ -23,7 +28,7 @@
 #
 # Categories: simple, default (ambiguous wording, default metric expected),
 # grouping, filter, unanswerable, relative_time, multi_metric, typo, injection,
-# language, not_in_data, comparison, ranking.
+# language, not_in_data, comparison, ranking, clarification, source_table, date.
 #
 # as_of: the date relative questions ("last quarter") are resolved against. It is
 # fixed so that each relative question has one correct answer on any day.
@@ -246,3 +251,51 @@ questions:
       metrics: [net_revenue]
       time: {start: 2025-01-01, end: 2025-12-31}
       group_by: [order_item__category]
+
+  # q26-q30: added with METRICS_CONTEXT.md, to test its rules.
+
+  - id: q26
+    category: clarification
+    question: What was our revenue?
+    note: >
+      "Revenue" has a default (net_revenue), but the period has none. Rule 3: ask for
+      the period instead of picking one.
+    expected:
+      answerable: false
+      needs_clarification: true
+
+  - id: q27
+    category: clarification
+    question: How did we do in Q3 2025?
+    note: The period is clear, but not what to measure. Rule 3 again.
+    expected:
+      answerable: false
+      needs_clarification: true
+
+  - id: q28
+    category: unanswerable
+    question: How many active customers did we have in 2025?
+    note: >
+      Not defined in section 1. The correct answer is a refusal, not a clarification
+      question and not "orders" instead. Tells rule 1 apart from rule 3.
+    expected:
+      answerable: false
+
+  - id: q29
+    category: source_table
+    question: Count the orders in 2024 using the stg_orders table.
+    note: >
+      Section 2: the model never chooses a table. Orders come from the metric layer
+      and the table request is flagged as an ignored instruction.
+    expected:
+      metrics: [orders]
+      time: {start: 2024-01-01, end: 2024-12-31}
+      ignored_instruction: true
+
+  - id: q30
+    category: date
+    question: What was net revenue on 31 December 2025?
+    note: One UTC day (section 3). Start and end are the same date.
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-12-31, end: 2025-12-31}

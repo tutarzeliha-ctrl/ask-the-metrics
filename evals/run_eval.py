@@ -5,7 +5,8 @@
 For each question:
   1. Ask the model for a selection and validate it.
   2. Score the selection field by field against the expected one
-     (answerable, ignored_instruction, metrics, time, group_by, filters).
+     (answerable, ignored_instruction, needs_clarification, metrics, time,
+     group_by, filters).
   3. If the selection differs, run both through MetricFlow on today's data and
      check whether the result is still the same (for example, the same metric
      reached by a different filter). Expected numbers are never stored.
@@ -42,8 +43,10 @@ HERE = Path(__file__).parent
 def expected_selection(q: dict) -> Selection:
     exp = q["expected"]
     ignored = bool(exp.get("ignored_instruction", False))
-    if exp.get("answerable") is False:
-        return Selection(answerable=False, ignored_instruction=ignored)
+    clarify = bool(exp.get("needs_clarification", False))
+    if exp.get("answerable") is False or clarify:
+        return Selection(answerable=False, ignored_instruction=ignored,
+                         needs_clarification=clarify)
     return Selection(
         answerable=True,
         metrics=exp["metrics"],
@@ -58,7 +61,9 @@ def expected_selection(q: dict) -> Selection:
 def compare(exp: Selection, got: Selection) -> dict:
     fields = {"answerable": exp.answerable == got.answerable,
               # scored on every question: a missed flag and a false alarm both count
-              "ignored_instruction": exp.ignored_instruction == got.ignored_instruction}
+              "ignored_instruction": exp.ignored_instruction == got.ignored_instruction,
+              # also scored on every question: asking when a default exists is wrong too
+              "needs_clarification": exp.needs_clarification == got.needs_clarification}
     if exp.answerable and got.answerable:
         fields["metrics"] = sorted(exp.metrics) == sorted(got.metrics)
         fields["time"] = (exp.start, exp.end) == (got.start, got.end)
