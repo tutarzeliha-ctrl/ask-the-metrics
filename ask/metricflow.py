@@ -12,7 +12,15 @@ def build_command(sel: Selection, csv_path: str) -> list:
     cmd = ["mf", "query", "--metrics", ",".join(sel.metrics),
            "--start-time", sel.start, "--end-time", sel.end, "--csv", csv_path]
     if sel.group_by:
-        cmd += ["--group-by", ",".join(sel.group_by), "--order", sel.group_by[0]]
+        cmd += ["--group-by", ",".join(sel.group_by)]
+        if sel.order_by:
+            # "-" prefix: descending in MetricFlow's --order.
+            cmd += ["--order", ("-" if sel.descending else "") + sel.order_by]
+            if sel.limit:
+                # One extra row, so the answer can say when the cut splits a tie.
+                cmd += ["--limit", str(sel.limit + 1)]
+        else:
+            cmd += ["--order", sel.group_by[0]]
     if sel.filters:
         where = " AND ".join(
             f"{{{{ Dimension('{f['dimension']}') }}}} = '{f['value']}'" for f in sel.filters

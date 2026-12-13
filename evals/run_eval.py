@@ -6,7 +6,7 @@ For each question:
   1. Ask the model for a selection and validate it.
   2. Score the selection field by field against the expected one
      (answerable, ignored_instruction, needs_clarification, metrics, time,
-     group_by, filters).
+     group_by, filters, and for rankings order_by and limit).
   3. If the selection differs, run both through MetricFlow on today's data and
      check whether the result is still the same (for example, the same metric
      reached by a different filter). Expected numbers are never stored.
@@ -55,6 +55,9 @@ def expected_selection(q: dict) -> Selection:
         group_by=exp.get("group_by", []),
         filters=exp.get("filters", []),
         ignored_instruction=ignored,
+        order_by=exp.get("order_by"),
+        descending=exp.get("descending", True),
+        limit=exp.get("limit"),
     )
 
 
@@ -70,6 +73,11 @@ def compare(exp: Selection, got: Selection) -> dict:
         fields["group_by"] = sorted(exp.group_by) == sorted(got.group_by)
         key = lambda f: (f["dimension"], str(f["value"]))
         fields["filters"] = sorted(map(key, exp.filters)) == sorted(map(key, got.filters))
+        # Direction only counts when there is an order; scored on every answerable
+        # question, so ranking a plain group-by counts as wrong too.
+        direction = lambda s: (s.order_by, s.descending if s.order_by else None)
+        fields["order_by"] = direction(exp) == direction(got)
+        fields["limit"] = exp.limit == got.limit
     return fields
 
 

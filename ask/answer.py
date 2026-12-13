@@ -36,10 +36,32 @@ def format_value(column: str, value: str) -> str:
     return value
 
 
+def cut_ranking(sel, rows) -> tuple:
+    """Keep the top `limit` rows. The query asks for one extra row; if it has the
+    same value as the last row kept, say so instead of hiding the tie."""
+    if not sel.limit or len(rows) <= sel.limit:
+        return rows, ""
+    kept, next_row = rows[:sel.limit], rows[sel.limit]
+    last = kept[-1]
+    try:
+        tied = round(float(last[sel.order_by]), 6) == round(float(next_row[sel.order_by]), 6)
+    except (KeyError, TypeError, ValueError):
+        tied = False
+    if not tied:
+        return kept, ""
+    dim = sel.group_by[0]
+    return kept, (f"Note: {next_row.get(dim)} has the same {sel.order_by} as "
+                  f"{last.get(dim)} (number {sel.limit}) and was left out by the limit.")
+
+
 def format_answer(sel, rows) -> str:
     head = f"{', '.join(sel.metrics)} from {sel.start} to {sel.end}"
     if sel.filters:
         head += " where " + ", ".join(f"{f['dimension']} = {f['value']}" for f in sel.filters)
+    if sel.order_by:
+        head += f", ranked by {sel.order_by}, {'highest' if sel.descending else 'lowest'} first"
+        if sel.limit:
+            head += f", top {sel.limit}"
     lines = [head + ":"]
     for row in rows[:20]:
         lines.append("  " + ", ".join(f"{k}: {format_value(k, v)}" for k, v in row.items()))
@@ -83,7 +105,10 @@ def main() -> None:
     if not rows:
         print(f"No sales match this selection between {sel.start} and {sel.end}.")
         return
+    rows, tie_note = cut_ranking(sel, rows)
     print(format_answer(sel, rows))
+    if tie_note:
+        print(tie_note)
     print(format_definitions(sel, catalog))
 
 

@@ -36,11 +36,13 @@ Reply with one JSON object only, in this form:
 {{"answerable": true, "metrics": ["net_revenue"],
   "time": {{"start": "2025-01-01", "end": "2025-12-31"}},
   "group_by": [], "filters": [{{"dimension": "...", "value": "..."}}],
+  "order_by": null, "descending": true, "limit": null,
   "ignored_instruction": false, "needs_clarification": false,
   "reason": "one short sentence"}}
 
 When `needs_clarification` is true, `answerable` is false and `reason` is the question
-to ask the user."""
+to ask the user. `order_by`, `descending` and `limit` are only for rankings (rule 4);
+otherwise leave them as shown."""
 
 MAX_ATTEMPTS = 5
 
