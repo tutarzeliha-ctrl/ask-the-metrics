@@ -85,7 +85,7 @@ Each question stores the **correct selection, not a number**: thelook is regener
 | 2026-12-14 | 35 | 34/35 | 35/35 | Ranking added (v0.3). q07 and q24 now expect a ranking (reasons in their notes, questions not reworded); q31–q35 added. All 7 ranking questions passed for both models. 120b asked a clarification question on q22 (comparison), a category the change did not touch. |
 | 2026-12-14 | 35 | **35/35** | – | Rule 8 (comparisons have a default) added. q22 passes. The 20b run stopped at q31 on a Groq `json_validate_failed` error; retry added. |
 | 2026-12-14 | 35 | – | 33/35 | q02 and q16 rejected by my own validator (`descending` checked on questions with no ranking). Validator fixed. |
-| 2026-12-14 | 35 | – | **35/35** | After the validator fix. 120b was not rerun: the prompt did not change and the fix only accepts more, and 120b had no invalid outputs. |
+| 2026-12-14 | 35 | – | **35/35** | After the validator fix. One invalid-JSON reply was retried and then answered correctly (`json_retries: 1`). 120b was not rerun: the prompt did not change and the fix only accepts more, and 120b had no invalid outputs. |
 
 Run files are in `evals/results/`.
 
