@@ -6,10 +6,14 @@ For each question:
   1. Ask the model for a selection and validate it.
   2. Score the selection field by field against the expected one
      (answerable, ignored_instruction, needs_clarification, metrics, time,
-     group_by, filters).
+     group_by, filters, and for rankings order_by and limit).
   3. If the selection differs, run both through MetricFlow on today's data and
      check whether the result is still the same (for example, the same metric
      reached by a different filter). Expected numbers are never stored.
+
+If the model returns invalid JSON (Groq answers 400 json_validate_failed), the call is
+retried up to 3 times. Retries are counted per question and in the summary; a question
+that still fails is scored as an invalid output instead of stopping the run.
 
 A question about a value the data does not have (`not_in_data`, e.g. a category we
 don't sell) is correct if the validator rejects that value before any query runs,
@@ -33,7 +37,7 @@ import yaml
 from dotenv import load_dotenv
 
 from ask.catalog import load_catalog
-from ask.llm import ask_model
+from ask.llm import ModelOutputError, ask_model
 from ask.metricflow import run_query
 from ask.selection import InvalidSelection, Selection, UnknownValue, parse_selection
 
@@ -55,6 +59,9 @@ def expected_selection(q: dict) -> Selection:
         group_by=exp.get("group_by", []),
         filters=exp.get("filters", []),
         ignored_instruction=ignored,
+        order_by=exp.get("order_by"),
+        descending=exp.get("descending", True),
+        limit=exp.get("limit"),
     )
 
 
@@ -70,6 +77,11 @@ def compare(exp: Selection, got: Selection) -> dict:
         fields["group_by"] = sorted(exp.group_by) == sorted(got.group_by)
         key = lambda f: (f["dimension"], str(f["value"]))
         fields["filters"] = sorted(map(key, exp.filters)) == sorted(map(key, got.filters))
+        # Direction only counts when there is an order; scored on every answerable
+        # question, so ranking a plain group-by counts as wrong too.
+        direction = lambda s: (s.order_by, s.descending if s.order_by else None)
+        fields["order_by"] = direction(exp) == direction(got)
+        fields["limit"] = exp.limit == got.limit
     return fields
 
 
@@ -97,8 +109,10 @@ def main() -> None:
     for q in questions:
         record = {"id": q["id"], "category": q["category"], "question": q["question"]}
         not_in_data = q["expected"].get("not_in_data")
+        json_retries = []
+        record["json_retries"] = json_retries
         try:
-            raw = ask_model(q["question"], catalog, as_of, model)
+            raw = ask_model(q["question"], catalog, as_of, model, json_retries=json_retries)
             record["model_output"] = raw
             got = parse_selection(raw, catalog)
         except UnknownValue as err:
@@ -109,7 +123,7 @@ def main() -> None:
             results.append(record)
             print(f"{q['id']}  {'OK   ' if caught else 'INVALID'}  {err}")
             continue
-        except (InvalidSelection, json.JSONDecodeError) as err:
+        except (InvalidSelection, ModelOutputError, json.JSONDecodeError) as err:
             record.update(valid=False, error=str(err), selection_correct=False, result_correct=False)
             results.append(record)
             print(f"{q['id']}  INVALID  {err}")
@@ -156,6 +170,7 @@ def main() -> None:
         "selection_correct": sum(r["selection_correct"] for r in results),
         "result_correct": sum(r["result_correct"] for r in results),
         "invalid_outputs": sum(not r["valid"] for r in results),
+        "json_retries": sum(len(r["json_retries"]) for r in results),
         "by_category": {c: f"{ok}/{total}" for c, (ok, total) in sorted(by_cat.items())},
     }
     print("\n" + json.dumps(summary, indent=2))

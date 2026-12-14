@@ -51,7 +51,9 @@ def main() -> int:
         if data["answerable"]:
             data.update(metrics=exp["metrics"],
                         time={"start": str(exp["time"]["start"]), "end": str(exp["time"]["end"])},
-                        group_by=exp.get("group_by", []), filters=exp.get("filters", []))
+                        group_by=exp.get("group_by", []), filters=exp.get("filters", []),
+                        order_by=exp.get("order_by"), descending=exp.get("descending", True),
+                        limit=exp.get("limit"))
         try:
             parse_selection(data, catalog)
         except (InvalidSelection, UnknownValue) as err:

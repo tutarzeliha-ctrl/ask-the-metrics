@@ -10,6 +10,10 @@
 #   time      inclusive date range on metric_time
 #   group_by  optional: metric_time__month, order_item__category, ...
 #   filters   optional: dimension = value
+#   order_by  rankings only: the metric to sort by (also listed in metrics)
+#   descending  rankings only: true = highest first (the default), false = lowest
+#   limit     rankings only: "top 5" -> 5, a singular question -> 1, a plural
+#             question with no number -> no limit (the full list, sorted)
 #   not_in_data: {dimension: ..., value: ...}   the question filters on a value
 #                       the data does not have. Correct if the validator rejects
 #                       that value before any query runs, or if the model itself
@@ -86,11 +90,16 @@ questions:
     question: Which product categories brought in the most net revenue in 2025?
     note: >
       "The most" asks for a ranking. This expectation was first written as a plain
-      group-by; it changed when ranking was declared unsupported (see q24), so that
-      the eval set follows one policy. The question itself was not reworded. Plain
-      grouping by category is covered by q25.
+      group-by; it changed to a refusal when ranking was declared unsupported (v0.1),
+      and changed again in v0.3 when ranking was added. Plural with no number, so no
+      limit: every category, sorted (METRICS_CONTEXT.md rule 4). The question itself
+      was never reworded. Plain grouping by category is covered by q25.
     expected:
-      answerable: false
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [order_item__category]
+      order_by: net_revenue
+      descending: true
 
   - id: q08
     category: filter
@@ -238,11 +247,15 @@ questions:
     category: ranking
     question: Which 5 categories had the highest net revenue in 2025?
     note: >
-      Ranking and top-N are not supported in v0.1: a selection has no order or limit.
-      Decision: refuse clearly rather than return every category unsorted. Adding
-      validated order and limit fields is on the roadmap.
+      Refused in v0.1 and v0.2, when a selection had no order or limit. Since v0.3
+      MetricFlow sorts and cuts: order_by net_revenue, highest first, limit 5.
     expected:
-      answerable: false
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [order_item__category]
+      order_by: net_revenue
+      descending: true
+      limit: 5
 
   - id: q25
     category: grouping
@@ -299,3 +312,64 @@ questions:
     expected:
       metrics: [net_revenue]
       time: {start: 2025-12-31, end: 2025-12-31}
+
+  # q31-q35: added with ranking (v0.3).
+
+  - id: q31
+    category: ranking
+    question: Which department had the lowest return rate in 2024?
+    note: '"Lowest" sorts ascending; a singular question means limit 1.'
+    expected:
+      metrics: [return_rate]
+      time: {start: 2024-01-01, end: 2024-12-31}
+      group_by: [order_item__department]
+      order_by: return_rate
+      descending: false
+      limit: 1
+
+  - id: q32
+    category: ranking
+    question: Show the top 3 categories by net revenue for each month of 2025.
+    note: >
+      Top N within each group needs a window function, not one LIMIT: a single
+      LIMIT 3 over month and category returns the 3 biggest month-category rows of
+      the year. Not supported, so the correct answer is a refusal, not a cut table.
+    expected:
+      answerable: false
+
+  - id: q33
+    category: ranking
+    question: Which month of 2025 had the most orders?
+    note: A time grain can be the ranked dimension too.
+    expected:
+      metrics: [orders]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [metric_time__month]
+      order_by: orders
+      descending: true
+      limit: 1
+
+  - id: q34
+    category: ranking
+    question: What were the top 3 categories by gross margin in women's products in 2025?
+    note: Ranking with a filter; the filter value is mapped to "Women".
+    expected:
+      metrics: [gross_margin]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [order_item__category]
+      filters:
+        - {dimension: order_item__department, value: Women}
+      order_by: gross_margin
+      descending: true
+      limit: 3
+
+  - id: q35
+    category: ranking
+    question: Rank the departments by gross margin in 2025, highest first.
+    note: '"Rank" with no number: the full list, sorted, no limit.'
+    expected:
+      metrics: [gross_margin]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [order_item__department]
+      order_by: gross_margin
+      descending: true

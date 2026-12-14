@@ -12,6 +12,10 @@ from ask.catalog import Catalog
 # Filter values go into a MetricFlow where clause, so only plain values are allowed.
 SAFE_VALUE = re.compile(r"^[A-Za-z0-9 &'.,\-]{1,60}$")
 
+# Largest "top N" a selection may ask for. There are 26 categories; a longer list
+# is not a ranking question any more.
+MAX_LIMIT = 25
+
 
 @dataclass
 class Selection:
@@ -24,6 +28,9 @@ class Selection:
     reason: str = ""
     ignored_instruction: bool = False             # the question held a non-metric instruction
     needs_clarification: bool = False             # no documented default: ask, reason = question
+    order_by: str | None = None                   # ranking: the metric to sort by
+    descending: bool = True                       # highest first unless the question says lowest
+    limit: int | None = None                      # "top 5" -> 5; None = the full sorted list
 
 
 class InvalidSelection(ValueError):
@@ -102,6 +109,8 @@ def parse_selection(data: dict, catalog: Catalog) -> Selection:
             value = match   # "women" -> "Women", the spelling the data uses
         filters.append({"dimension": dim, "value": value})
 
+    order_by, descending, limit = parse_ranking(data, list(metrics), list(group_by))
+
     return Selection(
         answerable=True,
         metrics=list(metrics),
@@ -111,4 +120,41 @@ def parse_selection(data: dict, catalog: Catalog) -> Selection:
         filters=filters,
         reason=reason,
         ignored_instruction=ignored,
+        order_by=order_by,
+        descending=descending,
+        limit=limit,
     )
+
+
+def parse_ranking(data: dict, metrics: list, group_by: list):
+    """Validate the ranking fields. Returns (order_by, descending, limit).
+
+    MetricFlow does the sorting and the cut (ORDER BY ... LIMIT); the model only
+    names the metric, the direction and the number.
+    """
+    order_by = data.get("order_by") or None
+    limit = data.get("limit")
+    descending = data.get("descending", True)
+
+    if order_by is not None:
+        # Checked only for a ranking: on any other question the direction is unused,
+        # so a non-boolean value there is not a mistake.
+        if not isinstance(descending, bool):
+            raise InvalidSelection("'descending' must be true or false")
+        if order_by not in metrics:
+            raise InvalidSelection("'order_by' must be one of the selected metrics")
+        # One LIMIT over two group-bys cuts the whole table: "top 3 categories per
+        # month" would return the 3 biggest month-category rows of the year.
+        if len(group_by) != 1:
+            raise InvalidSelection(
+                "a ranking needs exactly one group_by; ranking within each group "
+                "(top N per month) is not supported")
+
+    if limit is not None:
+        if order_by is None:
+            raise InvalidSelection("'limit' needs 'order_by': without an order it cuts arbitrary rows")
+        # type() check: True is an int in Python, but not a valid limit.
+        if type(limit) is not int or not 1 <= limit <= MAX_LIMIT:
+            raise InvalidSelection(f"'limit' must be a whole number from 1 to {MAX_LIMIT}")
+
+    return order_by, (descending if order_by else True), limit
