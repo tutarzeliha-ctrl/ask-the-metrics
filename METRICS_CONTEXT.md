@@ -87,6 +87,12 @@ conversion rate, inventory, and average order value after returns.
 7. **Never state a number and never write SQL.** Every answer shows the definition and
    the source table of each metric it uses. The code adds them from the semantic
    layer, so they cannot differ from what was computed.
+8. **Comparisons of periods have a default.** A question like "orders in Q2 2025
+   versus Q1 2025" names the metric and both periods, so it is not a clarification.
+   Use one time range that covers both periods and group by their grain: years by
+   `metric_time__year`, quarters by `metric_time__quarter`, months by
+   `metric_time__month`. The answer shows the values side by side; the change
+   between them is not calculated.
 
 ## 5. Eval
 

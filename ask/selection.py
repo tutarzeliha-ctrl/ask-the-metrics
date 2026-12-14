@@ -135,10 +135,12 @@ def parse_ranking(data: dict, metrics: list, group_by: list):
     order_by = data.get("order_by") or None
     limit = data.get("limit")
     descending = data.get("descending", True)
-    if not isinstance(descending, bool):
-        raise InvalidSelection("'descending' must be true or false")
 
     if order_by is not None:
+        # Checked only for a ranking: on any other question the direction is unused,
+        # so a non-boolean value there is not a mistake.
+        if not isinstance(descending, bool):
+            raise InvalidSelection("'descending' must be true or false")
         if order_by not in metrics:
             raise InvalidSelection("'order_by' must be one of the selected metrics")
         # One LIMIT over two group-bys cuts the whole table: "top 3 categories per

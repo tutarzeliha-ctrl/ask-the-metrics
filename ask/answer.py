@@ -13,7 +13,7 @@ from datetime import date
 from dotenv import load_dotenv
 
 from ask.catalog import load_catalog
-from ask.llm import ask_model
+from ask.llm import ModelOutputError, ask_model
 from ask.metricflow import run_query
 from ask.selection import InvalidSelection, UnknownValue, parse_selection
 
@@ -92,6 +92,9 @@ def main() -> None:
         return
     except InvalidSelection as err:
         print(f"Rejected the model's selection: {err}")
+        return
+    except ModelOutputError as err:
+        print(f"No answer: {err}. Nothing was queried; please ask again.")
         return
     if sel.ignored_instruction:
         print(IGNORED_NOTE)

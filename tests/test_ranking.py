@@ -39,6 +39,20 @@ def test_null_and_empty_order_by_mean_no_ranking():
         assert sel.order_by is None
 
 
+def test_direction_is_ignored_when_there_is_no_ranking():
+    # gpt-oss-20b wrote a non-boolean "descending" on plain questions (q02, q16,
+    # 2026-12-14); the validator rejected them although the direction is unused there.
+    for value in (None, "", "yes"):
+        sel = parse_selection({**TOP_5, "order_by": None, "limit": None,
+                               "descending": value}, CATALOG)
+        assert sel.order_by is None and sel.descending is True
+
+
+def test_ranking_needs_a_real_direction():
+    with pytest.raises(InvalidSelection):
+        parse_selection({**TOP_5, "descending": None}, CATALOG)
+
+
 def test_full_sorted_list_needs_no_limit():
     sel = parse_selection({**TOP_5, "limit": None}, CATALOG)
     assert sel.order_by == "net_revenue" and sel.limit is None

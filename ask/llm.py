@@ -11,7 +11,7 @@ import os
 import time
 from pathlib import Path
 
-from groq import Groq, RateLimitError
+from groq import BadRequestError, Groq, RateLimitError
 
 from ask.catalog import Catalog
 
@@ -45,6 +45,13 @@ to ask the user. `order_by`, `descending` and `limit` are only for rankings (rul
 otherwise leave them as shown."""
 
 MAX_ATTEMPTS = 5
+# Groq checks JSON mode on its side and answers 400 json_validate_failed when the
+# model's output is not valid JSON. The same question usually works on a new try.
+JSON_ATTEMPTS = 3
+
+
+class ModelOutputError(ValueError):
+    """The model did not return valid JSON, even after JSON_ATTEMPTS tries."""
 
 
 def load_context(path: Path = CONTEXT_FILE) -> str:
@@ -78,12 +85,26 @@ def retry_delay(err: RateLimitError, attempt: int) -> float:
         return 2.0 * 2 ** attempt
 
 
-def ask_model(question: str, catalog: Catalog, today: str, model: str | None = None) -> dict:
+def is_json_failure(err: BadRequestError) -> bool:
+    body = getattr(err, "body", None)
+    if isinstance(body, dict):
+        body = body.get("error", body)
+        if isinstance(body, dict) and body.get("code") == "json_validate_failed":
+            return True
+    return "json_validate_failed" in str(err)
+
+
+def ask_model(question: str, catalog: Catalog, today: str, model: str | None = None,
+              json_retries: list | None = None) -> dict:
     """today: ISO date the model resolves relative periods against. The eval passes a
-    fixed date so relative questions have one correct answer on any day."""
+    fixed date so relative questions have one correct answer on any day.
+
+    json_retries: if given, one entry is appended for every invalid-JSON reply that
+    was retried, so the eval can report how often it happened."""
     client = Groq(api_key=os.environ["GROQ_API_KEY"])
     prompt = build_prompt(catalog, today)
-    for attempt in range(MAX_ATTEMPTS):
+    rate_limited = json_failures = 0   # counted separately: two different problems
+    while True:
         try:
             response = client.chat.completions.create(
                 model=model or os.environ["GROQ_MODEL"],
@@ -96,6 +117,16 @@ def ask_model(question: str, catalog: Catalog, today: str, model: str | None = N
             )
             return json.loads(response.choices[0].message.content)
         except RateLimitError as err:
-            if attempt == MAX_ATTEMPTS - 1:
+            if rate_limited == MAX_ATTEMPTS - 1:
                 raise
-            time.sleep(retry_delay(err, attempt))
+            time.sleep(retry_delay(err, rate_limited))
+            rate_limited += 1
+        except BadRequestError as err:
+            if not is_json_failure(err):
+                raise
+            json_failures += 1
+            if json_failures >= JSON_ATTEMPTS:
+                raise ModelOutputError(
+                    f"the model returned invalid JSON {JSON_ATTEMPTS} times") from err
+            if json_retries is not None:
+                json_retries.append("json_validate_failed")

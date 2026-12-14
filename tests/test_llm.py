@@ -1,8 +1,9 @@
-"""Offline: a rate-limited call (HTTP 429) is retried, not fatal to an eval run."""
+"""Offline: rate limits (429) and invalid JSON (400) are retried, not fatal to an eval run."""
 from unittest import mock
 
 import groq
 import httpx
+import pytest
 
 from ask import llm
 from ask.catalog import Catalog
@@ -28,3 +29,47 @@ def test_rate_limit_is_retried_with_the_server_delay():
          mock.patch.dict("os.environ", {"GROQ_API_KEY": "test", "GROQ_MODEL": "m"}):
         assert llm.ask_model("q", CATALOG, "2026-12-09") == {"answerable": False}
     assert [c.args[0] for c in sleep.call_args_list] == [2.2, 4.0]
+
+
+# --- invalid JSON (Groq 400 json_validate_failed) is retried, then reported
+
+def json_failure():
+    request = httpx.Request("POST", "https://api.groq.com")
+    body = {"error": {"message": "Failed to validate JSON.", "type": "invalid_request_error",
+                      "code": "json_validate_failed", "failed_generation": ""}}
+    return groq.BadRequestError("400", body=body,
+                                response=httpx.Response(400, request=request))
+
+
+def ok_reply():
+    ok = mock.Mock()
+    ok.choices = [mock.Mock(message=mock.Mock(content='{"answerable": false}'))]
+    return ok
+
+
+def run_with(side_effect, **kwargs):
+    client = mock.Mock()
+    client.chat.completions.create.side_effect = side_effect
+    with mock.patch.object(llm, "Groq", return_value=client), \
+         mock.patch.object(llm.time, "sleep"), \
+         mock.patch.dict("os.environ", {"GROQ_API_KEY": "test", "GROQ_MODEL": "m"}):
+        return llm.ask_model("q", CATALOG, "2026-12-09", **kwargs)
+
+
+def test_invalid_json_is_retried_and_counted():
+    retries = []
+    assert run_with([json_failure(), ok_reply()], json_retries=retries) == {"answerable": False}
+    assert retries == ["json_validate_failed"]
+
+
+def test_invalid_json_every_time_is_a_model_output_error():
+    with pytest.raises(llm.ModelOutputError):
+        run_with([json_failure()] * llm.JSON_ATTEMPTS)
+
+
+def test_other_bad_requests_are_not_retried():
+    request = httpx.Request("POST", "https://api.groq.com")
+    other = groq.BadRequestError("400", body={"error": {"code": "model_not_found"}},
+                                 response=httpx.Response(400, request=request))
+    with pytest.raises(groq.BadRequestError):
+        run_with([other, ok_reply()])
