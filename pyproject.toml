@@ -1,0 +1,10 @@
+# Tool settings only; dependencies stay in requirements.txt.
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+# E/F: pycodestyle and pyflakes errors, I: import order, B: likely bugs (bugbear).
+select = ["E", "F", "I", "B"]
+# Long lines are left to a later formatting pass, so this PR only fixes real findings.
+ignore = ["E501"]

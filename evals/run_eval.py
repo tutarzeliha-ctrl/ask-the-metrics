@@ -75,11 +75,17 @@ def compare(exp: Selection, got: Selection) -> dict:
         fields["metrics"] = sorted(exp.metrics) == sorted(got.metrics)
         fields["time"] = (exp.start, exp.end) == (got.start, got.end)
         fields["group_by"] = sorted(exp.group_by) == sorted(got.group_by)
-        key = lambda f: (f["dimension"], str(f["value"]))
-        fields["filters"] = sorted(map(key, exp.filters)) == sorted(map(key, got.filters))
+        def filter_key(f: dict) -> tuple:
+            return (f["dimension"], str(f["value"]))
+
+        fields["filters"] = sorted(map(filter_key, exp.filters)) == sorted(
+            map(filter_key, got.filters))
+
         # Direction only counts when there is an order; scored on every answerable
         # question, so ranking a plain group-by counts as wrong too.
-        direction = lambda s: (s.order_by, s.descending if s.order_by else None)
+        def direction(s) -> tuple:
+            return (s.order_by, s.descending if s.order_by else None)
+
         fields["order_by"] = direction(exp) == direction(got)
         fields["limit"] = exp.limit == got.limit
     return fields
