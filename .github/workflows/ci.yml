@@ -21,6 +21,11 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Lint (ruff)
+        run: |
+          pip install ruff==0.16.9
+          ruff check .
+
       - name: Validator, prompt, retry and eval-set tests
         run: python -m pytest -q
 

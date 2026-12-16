@@ -82,8 +82,8 @@ def parse_selection(data: dict, catalog: Catalog) -> Selection:
     try:
         start = date.fromisoformat(str(time["start"]))
         end = date.fromisoformat(str(time["end"]))
-    except (KeyError, ValueError):
-        raise InvalidSelection("'time' must have ISO dates 'start' and 'end'")
+    except (KeyError, ValueError) as err:
+        raise InvalidSelection("'time' must have ISO dates 'start' and 'end'") from err
     if start > end:
         raise InvalidSelection("time range starts after it ends")
 
