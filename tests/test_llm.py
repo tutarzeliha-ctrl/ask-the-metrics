@@ -73,3 +73,31 @@ def test_other_bad_requests_are_not_retried():
                                  response=httpx.Response(400, request=request))
     with pytest.raises(groq.BadRequestError):
         run_with([other, ok_reply()])
+
+
+# --- an empty reply (message.content is None or "") is retried like invalid JSON
+
+def empty_reply(content=None):
+    empty = mock.Mock()
+    empty.choices = [mock.Mock(message=mock.Mock(content=content))]
+    return empty
+
+
+@pytest.mark.parametrize("content", [None, ""])
+def test_empty_reply_is_retried_and_counted(content):
+    retries = []
+    assert run_with([empty_reply(content), ok_reply()], json_retries=retries) == {
+        "answerable": False}
+    assert retries == ["empty_content"]
+
+
+def test_empty_reply_every_time_is_a_model_output_error():
+    with pytest.raises(llm.ModelOutputError):
+        run_with([empty_reply()] * llm.JSON_ATTEMPTS)
+
+
+def test_empty_and_invalid_json_share_one_attempt_budget():
+    retries = []
+    with pytest.raises(llm.ModelOutputError):
+        run_with([empty_reply(), json_failure(), empty_reply()], json_retries=retries)
+    assert retries == ["empty_content", "json_validate_failed"]

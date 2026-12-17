@@ -26,6 +26,11 @@ jobs:
           pip install ruff==0.16.9
           ruff check .
 
+      - name: Type check (mypy)
+        run: |
+          pip install mypy==2.3.1
+          mypy
+
       - name: Validator, prompt, retry and eval-set tests
         run: python -m pytest -q
 

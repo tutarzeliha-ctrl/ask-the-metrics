@@ -8,3 +8,7 @@ line-length = 100
 select = ["E", "F", "I", "B"]
 # Long lines are left to a later formatting pass, so this PR only fixes real findings.
 ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["ask"]
