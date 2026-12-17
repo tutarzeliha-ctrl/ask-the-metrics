@@ -51,7 +51,7 @@ JSON_ATTEMPTS = 3
 
 
 class ModelOutputError(ValueError):
-    """The model did not return valid JSON, even after JSON_ATTEMPTS tries."""
+    """The model returned invalid JSON or no text at all, even after JSON_ATTEMPTS tries."""
 
 
 def load_context(path: Path = CONTEXT_FILE) -> str:
@@ -99,12 +99,14 @@ def ask_model(question: str, catalog: Catalog, today: str, model: str | None = N
     """today: ISO date the model resolves relative periods against. The eval passes a
     fixed date so relative questions have one correct answer on any day.
 
-    json_retries: if given, one entry is appended for every invalid-JSON reply that
-    was retried, so the eval can report how often it happened."""
+    json_retries: if given, one entry is appended for every bad reply that was retried,
+    "json_validate_failed" or "empty_content", so the eval can report how often each
+    happened."""
     client = Groq(api_key=os.environ["GROQ_API_KEY"])
     prompt = build_prompt(catalog, today)
     rate_limited = json_failures = 0   # counted separately: two different problems
     while True:
+        cause: Exception | None = None
         try:
             response = client.chat.completions.create(
                 model=model or os.environ["GROQ_MODEL"],
@@ -115,18 +117,25 @@ def ask_model(question: str, catalog: Catalog, today: str, model: str | None = N
                 response_format={"type": "json_object"},
                 temperature=0,
             )
-            return json.loads(response.choices[0].message.content)
+            content = response.choices[0].message.content
+            if content:
+                return json.loads(content)
+            # No text at all (None or ""): treated like invalid JSON, a retryable bad reply.
+            reason = "empty_content"
         except RateLimitError as err:
             if rate_limited == MAX_ATTEMPTS - 1:
                 raise
             time.sleep(retry_delay(err, rate_limited))
             rate_limited += 1
+            continue
         except BadRequestError as err:
             if not is_json_failure(err):
                 raise
-            json_failures += 1
-            if json_failures >= JSON_ATTEMPTS:
-                raise ModelOutputError(
-                    f"the model returned invalid JSON {JSON_ATTEMPTS} times") from err
-            if json_retries is not None:
-                json_retries.append("json_validate_failed")
+            reason, cause = "json_validate_failed", err
+        # Empty replies and invalid JSON share one budget of JSON_ATTEMPTS.
+        json_failures += 1
+        if json_failures >= JSON_ATTEMPTS:
+            raise ModelOutputError(
+                f"the model returned no valid JSON {JSON_ATTEMPTS} times") from cause
+        if json_retries is not None:
+            json_retries.append(reason)
