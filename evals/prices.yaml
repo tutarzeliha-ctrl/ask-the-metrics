@@ -1,0 +1,18 @@
+# List prices per 1M tokens, US dollars, used only to estimate what an eval run would
+# cost. On Groq's free tier nothing is billed.
+#
+# Check these on the Groq console before trusting them, then set verified: true and
+# update checked_on. The values below are from a third-party report of Groq's pricing
+# page (pricingsaas.com, change on 1 Dec 2026), not yet checked on Groq's own page.
+
+checked_on: 2026-12-21
+verified: false
+source: https://console.groq.com/docs/models
+
+models:
+  openai/gpt-oss-120b:
+    input_per_million: 0.33
+    output_per_million: 0.71
+  openai/gpt-oss-20b:
+    input_per_million: 0.17
+    output_per_million: 0.36

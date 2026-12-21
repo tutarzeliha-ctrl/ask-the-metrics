@@ -101,3 +101,24 @@ def test_empty_and_invalid_json_share_one_attempt_budget():
     with pytest.raises(llm.ModelOutputError):
         run_with([empty_reply(), json_failure(), empty_reply()], json_retries=retries)
     assert retries == ["empty_content", "json_validate_failed"]
+
+
+# --- tokens and seconds are recorded for every reply the API returned
+
+def reply_with_usage(content, prompt_tokens, completion_tokens):
+    r = mock.Mock()
+    r.choices = [mock.Mock(message=mock.Mock(content=content))]
+    r.usage = mock.Mock(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
+    return r
+
+
+def test_usage_is_recorded_for_each_reply_including_retries():
+    calls = []
+    run_with([reply_with_usage("", 2000, 5), reply_with_usage('{"answerable": false}', 2000, 40)],
+             usage=calls)
+    assert [(c["prompt_tokens"], c["completion_tokens"]) for c in calls] == [(2000, 5), (2000, 40)]
+    assert all(c["seconds"] >= 0 for c in calls)
+
+
+def test_no_usage_list_means_nothing_is_recorded():
+    assert run_with([ok_reply()]) == {"answerable": False}
