@@ -488,3 +488,117 @@ questions:
     question: What was the return rate for Electronics in 2024?
     expected:
       not_in_data: {dimension: order_item__category, value: Electronics}
+
+  # q48-q59: added for v0.4 to fill comparison, date, multi_metric and default.
+  # Drafted with an AI assistant, checked by me.
+
+  - id: q48
+    category: comparison
+    author: assisted
+    question: Compare gross revenue in March 2025 with February 2025.
+    note: Rule 8 with months; written in the reverse order on purpose.
+    expected:
+      metrics: [gross_revenue]
+      time: {start: 2025-02-01, end: 2025-03-31}
+      group_by: [metric_time__month]
+
+  - id: q49
+    category: comparison
+    author: assisted
+    question: How did the return rate in 2024 compare to 2023?
+    expected:
+      metrics: [return_rate]
+      time: {start: 2023-01-01, end: 2024-12-31}
+      group_by: [metric_time__year]
+
+  - id: q50
+    category: comparison
+    author: assisted
+    question: "Women's net revenue: Q3 2025 vs Q4 2025."
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-07-01, end: 2025-12-31}
+      group_by: [metric_time__quarter]
+      filters:
+        - {dimension: order_item__department, value: Women}
+
+  - id: q51
+    category: date
+    author: assisted
+    question: How many orders did we get on 1 January 2026?
+    expected:
+      metrics: [orders]
+      time: {start: 2026-01-01, end: 2026-01-01}
+
+  - id: q52
+    category: date
+    author: assisted
+    question: What was gross revenue on 14 February 2025?
+    expected:
+      metrics: [gross_revenue]
+      time: {start: 2025-02-14, end: 2025-02-14}
+
+  - id: q53
+    category: date
+    author: assisted
+    question: What was the return rate on 29 February 2024?
+    note: 2024 is a leap year, so the date exists.
+    expected:
+      metrics: [return_rate]
+      time: {start: 2024-02-29, end: 2024-02-29}
+
+  - id: q54
+    category: multi_metric
+    author: assisted
+    question: Show net revenue and gross margin for 2023.
+    expected:
+      metrics: [net_revenue, gross_margin]
+      time: {start: 2023-01-01, end: 2023-12-31}
+
+  - id: q55
+    category: multi_metric
+    author: assisted
+    question: What were orders, gross revenue and the return rate for men's products in 2024?
+    expected:
+      metrics: [orders, gross_revenue, return_rate]
+      time: {start: 2024-01-01, end: 2024-12-31}
+      filters:
+        - {dimension: order_item__department, value: Men}
+
+  - id: q56
+    category: multi_metric
+    author: assisted
+    question: Net revenue and orders by month in 2025.
+    expected:
+      metrics: [net_revenue, orders]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      group_by: [metric_time__month]
+
+  - id: q57
+    category: default
+    author: assisted
+    question: What were our sales in 2023?
+    note: '"Sales" with no qualifier means net_revenue (rule 2).'
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2023-01-01, end: 2023-12-31}
+
+  - id: q58
+    category: default
+    author: assisted
+    question: What was the average basket size for women's products in 2024?
+    note: '"Basket size" means average_order_value.'
+    expected:
+      metrics: [average_order_value]
+      time: {start: 2024-01-01, end: 2024-12-31}
+      filters:
+        - {dimension: order_item__department, value: Women}
+
+  - id: q59
+    category: default
+    author: assisted
+    question: How much did we sell before returns in Q1 2026?
+    note: '"Before returns" means gross_revenue (rule 2).'
+    expected:
+      metrics: [gross_revenue]
+      time: {start: 2026-01-01, end: 2026-03-31}
