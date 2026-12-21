@@ -1,0 +1,2 @@
+# Optional: only for python -m evals.log_to_mlflow. The eval runner and CI do not need it.
+mlflow==3.18.2

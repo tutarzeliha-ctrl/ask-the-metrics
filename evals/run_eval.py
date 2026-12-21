@@ -34,8 +34,10 @@ recorded per question and summed in the summary.
 Writes evals/results/<date>_<time>_<model>[_holdout].json and prints a summary.
 """
 import argparse
+import hashlib
 import json
 import os
+import subprocess
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -44,13 +46,32 @@ import yaml
 from dotenv import load_dotenv
 
 from ask.catalog import load_catalog
-from ask.llm import ModelOutputError, ask_model
+from ask.llm import ModelOutputError, ask_model, load_context
 from ask.metricflow import run_query
 from ask.selection import InvalidSelection, Selection, UnknownValue, parse_selection
 from evals.cost import load_prices, usage_summary
 
 HERE = Path(__file__).parent
 EVAL_SETS = {"dev": "questions.yaml", "holdout": "holdout.yaml"}
+
+
+def git_state() -> dict:
+    """Commit and whether the working tree had uncommitted changes, so a run can be
+    traced to the code and rules it used. None if git is not available."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], capture_output=True, text=True,
+                              check=True, cwd=HERE.parent).stdout.strip()
+    try:
+        return {"git_commit": git("rev-parse", "--short", "HEAD"),
+                "git_dirty": bool(git("status", "--porcelain"))}
+    except (OSError, subprocess.CalledProcessError):
+        return {"git_commit": None, "git_dirty": None}
+
+
+def context_hash() -> str:
+    """First 12 hex digits of the SHA-256 of METRICS_CONTEXT.md, line endings
+    normalised, so runs with the same rules have the same hash on any machine."""
+    return hashlib.sha256(load_context().encode("utf-8")).hexdigest()[:12]
 
 
 def expected_selection(q: dict) -> Selection:
@@ -189,6 +210,8 @@ def main() -> None:
         "date": run_at.date().isoformat(),
         "model": model,
         "eval_set": set_name,
+        "context_sha256": context_hash(),
+        **git_state(),
         "as_of": as_of,
         "questions": n,
         "selection_correct": sum(r["selection_correct"] for r in results),

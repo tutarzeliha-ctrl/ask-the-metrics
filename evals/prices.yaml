@@ -1,12 +1,11 @@
 # List prices per 1M tokens, US dollars, used only to estimate what an eval run would
 # cost. On Groq's free tier nothing is billed.
 #
-# Check these on the Groq console before trusting them, then set verified: true and
-# update checked_on. The values below are from a third-party report of Groq's pricing
-# page (pricingsaas.com, change on 1 Dec 2026), not yet checked on Groq's own page.
+# Checked on Groq's models page (console docs, Production Models table). Prices change:
+# Groq raised the gpt-oss prices on 1 Dec 2026, so check again before a release.
 
-checked_on: 2026-12-21
-verified: false
+checked_on: 2026-12-22
+verified: true
 source: https://console.groq.com/docs/models
 
 models:
