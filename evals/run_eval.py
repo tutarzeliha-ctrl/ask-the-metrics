@@ -28,6 +28,9 @@ Relative questions ("last quarter") are resolved against the eval set's fixed
 
     python -m evals.run_eval --model openai/gpt-oss-20b   # compare another model
 
+Tokens, model seconds and an estimated cost (list prices from evals/prices.yaml) are
+recorded per question and summed in the summary.
+
 Writes evals/results/<date>_<time>_<model>[_holdout].json and prints a summary.
 """
 import argparse
@@ -44,6 +47,7 @@ from ask.catalog import load_catalog
 from ask.llm import ModelOutputError, ask_model
 from ask.metricflow import run_query
 from ask.selection import InvalidSelection, Selection, UnknownValue, parse_selection
+from evals.cost import load_prices, usage_summary
 
 HERE = Path(__file__).parent
 EVAL_SETS = {"dev": "questions.yaml", "holdout": "holdout.yaml"}
@@ -127,8 +131,11 @@ def main() -> None:
         not_in_data = q["expected"].get("not_in_data")
         json_retries = []
         record["json_retries"] = json_retries
+        calls = []
+        record["calls"] = calls
         try:
-            raw = ask_model(q["question"], catalog, as_of, model, json_retries=json_retries)
+            raw = ask_model(q["question"], catalog, as_of, model, json_retries=json_retries,
+                            usage=calls)
             record["model_output"] = raw
             got = parse_selection(raw, catalog)
         except UnknownValue as err:
@@ -189,6 +196,7 @@ def main() -> None:
         "invalid_outputs": sum(not r["valid"] for r in results),
         "json_retries": sum(len(r["json_retries"]) for r in results),
         "by_category": {c: f"{ok}/{total}" for c, (ok, total) in sorted(by_cat.items())},
+        "usage": usage_summary([r["calls"] for r in results], model, load_prices()),
     }
     print("\n" + json.dumps(summary, indent=2))
 

@@ -94,20 +94,34 @@ def is_json_failure(err: BadRequestError) -> bool:
     return "json_validate_failed" in str(err)
 
 
+def call_usage(response, seconds: float) -> dict:
+    """Tokens and duration of one API call; tokens are None if the API sent no usage."""
+    u = getattr(response, "usage", None)
+    return {"prompt_tokens": getattr(u, "prompt_tokens", None),
+            "completion_tokens": getattr(u, "completion_tokens", None),
+            "seconds": round(seconds, 3)}
+
+
 def ask_model(question: str, catalog: Catalog, today: str, model: str | None = None,
-              json_retries: list | None = None) -> dict:
+              json_retries: list | None = None, usage: list | None = None) -> dict:
     """today: ISO date the model resolves relative periods against. The eval passes a
     fixed date so relative questions have one correct answer on any day.
 
     json_retries: if given, one entry is appended for every bad reply that was retried,
     "json_validate_failed" or "empty_content", so the eval can report how often each
-    happened."""
+    happened.
+
+    usage: if given, one entry is appended for every reply the API returned (retries
+    included, because they are billed too): prompt and completion tokens from the
+    API's `usage` field, and the seconds the call took. Waits after a 429 are not
+    counted, so the seconds measure the model, not the rate limit."""
     client = Groq(api_key=os.environ["GROQ_API_KEY"])
     prompt = build_prompt(catalog, today)
     rate_limited = json_failures = 0   # counted separately: two different problems
     while True:
         cause: Exception | None = None
         try:
+            started = time.perf_counter()
             response = client.chat.completions.create(
                 model=model or os.environ["GROQ_MODEL"],
                 messages=[
@@ -117,6 +131,8 @@ def ask_model(question: str, catalog: Catalog, today: str, model: str | None = N
                 response_format={"type": "json_object"},
                 temperature=0,
             )
+            if usage is not None:
+                usage.append(call_usage(response, time.perf_counter() - started))
             content = response.choices[0].message.content
             if content:
                 return json.loads(content)
