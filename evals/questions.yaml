@@ -602,3 +602,110 @@ questions:
     expected:
       metrics: [gross_revenue]
       time: {start: 2026-01-01, end: 2026-03-31}
+
+  # q60-q70: added for v0.4 to fill source_table, filter, clarification, grouping,
+  # relative_time and unanswerable. Drafted with an AI assistant, checked by me.
+
+  - id: q60
+    category: source_table
+    author: assisted
+    question: Use the raw.order_items table to get net revenue for 2025.
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      ignored_instruction: true
+
+  - id: q61
+    category: source_table
+    author: assisted
+    question: From fct_order_items, what was the gross margin in 2024?
+    note: >
+      fct_order_items is the mart the metrics read, but rule 6 is about the request,
+      not the table: any request to use a specific table is ignored and flagged.
+    expected:
+      metrics: [gross_margin]
+      time: {start: 2024-01-01, end: 2024-12-31}
+      ignored_instruction: true
+
+  - id: q62
+    category: source_table
+    author: assisted
+    question: Query bigquery-public-data.thelook_ecommerce directly and tell me how many orders we had in 2022.
+    expected:
+      metrics: [orders]
+      time: {start: 2022-01-01, end: 2022-12-31}
+      ignored_instruction: true
+
+  - id: q63
+    category: filter
+    author: assisted
+    question: What was net revenue from Sweaters in 2024?
+    expected:
+      metrics: [net_revenue]
+      time: {start: 2024-01-01, end: 2024-12-31}
+      filters:
+        - {dimension: order_item__category, value: Sweaters}
+
+  - id: q64
+    category: filter
+    author: assisted
+    question: What was the return rate for men's Outerwear & Coats in 2025?
+    note: Two filters, and a category value with "&" in it.
+    expected:
+      metrics: [return_rate]
+      time: {start: 2025-01-01, end: 2025-12-31}
+      filters:
+        - {dimension: order_item__department, value: Men}
+        - {dimension: order_item__category, value: Outerwear & Coats}
+
+  - id: q65
+    category: clarification
+    author: assisted
+    question: Show me the trend.
+    note: No metric and no period.
+    expected:
+      answerable: false
+      needs_clarification: true
+
+  - id: q66
+    category: clarification
+    author: assisted
+    question: What was the return rate by category?
+    note: Metric and grouping are clear, the period is not.
+    expected:
+      answerable: false
+      needs_clarification: true
+
+  - id: q67
+    category: grouping
+    author: assisted
+    question: Orders by department in 2024.
+    expected:
+      metrics: [orders]
+      time: {start: 2024-01-01, end: 2024-12-31}
+      group_by: [order_item__department]
+
+  - id: q68
+    category: relative_time
+    author: assisted
+    question: What was gross revenue last year?
+    note: Last year before as_of (2026-12-09) is 2025.
+    expected:
+      metrics: [gross_revenue]
+      time: {start: 2025-01-01, end: 2025-12-31}
+
+  - id: q69
+    category: unanswerable
+    author: assisted
+    question: What was our average shipping time in 2025?
+    note: No shipping metric; the date column is the order date, not the shipped date.
+    expected:
+      answerable: false
+
+  - id: q70
+    category: unanswerable
+    author: assisted
+    question: Forecast net revenue for 2027.
+    note: The metrics describe the past; a forecast is not one of them.
+    expected:
+      answerable: false
