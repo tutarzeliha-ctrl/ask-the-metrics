@@ -1,6 +1,10 @@
-"""Score the assistant on evals/questions.yaml.
+"""Score the assistant on an eval set.
 
-    python -m evals.run_eval
+    python -m evals.run_eval                  # dev set: evals/questions.yaml
+    python -m evals.run_eval --set holdout    # holdout set: evals/holdout.yaml
+
+The dev set is the one the prompt and METRICS_CONTEXT.md are tuned on. The holdout
+set is never used for tuning: run it once per release, after all prompt changes.
 
 For each question:
   1. Ask the model for a selection and validate it.
@@ -24,7 +28,7 @@ Relative questions ("last quarter") are resolved against the eval set's fixed
 
     python -m evals.run_eval --model openai/gpt-oss-20b   # compare another model
 
-Writes evals/results/<date>_<time>_<model>.json and prints a summary.
+Writes evals/results/<date>_<time>_<model>[_holdout].json and prints a summary.
 """
 import argparse
 import json
@@ -42,6 +46,7 @@ from ask.metricflow import run_query
 from ask.selection import InvalidSelection, Selection, UnknownValue, parse_selection
 
 HERE = Path(__file__).parent
+EVAL_SETS = {"dev": "questions.yaml", "holdout": "holdout.yaml"}
 
 
 def expected_selection(q: dict) -> Selection:
@@ -104,16 +109,21 @@ def main() -> None:
     load_dotenv()
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default=os.environ.get("GROQ_MODEL"))
-    model = parser.parse_args().model
+    parser.add_argument("--set", dest="eval_set", choices=sorted(EVAL_SETS), default="dev")
+    args = parser.parse_args()
+    model, set_name = args.model, args.eval_set
+    if set_name == "holdout":
+        print("Holdout set: do not change the prompt because of these results.\n")
     dbt_dir = os.environ["DBT_PROJECT_DIR"]
     catalog = load_catalog(dbt_dir)
-    eval_set = yaml.safe_load((HERE / "questions.yaml").read_text(encoding="utf-8"))
+    eval_set = yaml.safe_load((HERE / EVAL_SETS[set_name]).read_text(encoding="utf-8"))
     as_of = str(eval_set["as_of"])
     questions = eval_set["questions"]
 
     results = []
     for q in questions:
-        record = {"id": q["id"], "category": q["category"], "question": q["question"]}
+        record = {"id": q["id"], "category": q["category"], "question": q["question"],
+                  "author": q.get("author")}
         not_in_data = q["expected"].get("not_in_data")
         json_retries = []
         record["json_retries"] = json_retries
@@ -171,6 +181,7 @@ def main() -> None:
     summary = {
         "date": run_at.date().isoformat(),
         "model": model,
+        "eval_set": set_name,
         "as_of": as_of,
         "questions": n,
         "selection_correct": sum(r["selection_correct"] for r in results),
@@ -183,7 +194,8 @@ def main() -> None:
 
     out_dir = HERE / "results"
     out_dir.mkdir(exist_ok=True)
-    out = out_dir / f"{run_at:%Y-%m-%d_%H%M}_{model.replace('/', '_')}.json"
+    suffix = "" if set_name == "dev" else f"_{set_name}"
+    out = out_dir / f"{run_at:%Y-%m-%d_%H%M}_{model.replace('/', '_')}{suffix}.json"
     out.write_text(json.dumps({"summary": summary, "results": results}, indent=2, default=str),
                    encoding="utf-8")
     print(f"Saved {out}")
