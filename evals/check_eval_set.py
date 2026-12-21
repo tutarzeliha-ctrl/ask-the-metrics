@@ -1,6 +1,6 @@
-"""Check that every expected selection in evals/questions.yaml is itself valid.
+"""Check that every expected selection in the eval sets is itself valid.
 
-    python -m evals.check_eval_set
+    python -m evals.check_eval_set    # checks evals/questions.yaml and evals/holdout.yaml
 
 An expectation that names a metric, dimension or filter value the validator would
 reject can never be matched, so the question would fail for every model. This runs
@@ -17,6 +17,7 @@ from ask.catalog import PUBLIC_METRICS, TIME_GRAINS, VALUES_FILE, Catalog
 from ask.selection import InvalidSelection, UnknownValue, parse_selection
 
 HERE = Path(__file__).parent
+EVAL_FILES = ["questions.yaml", "holdout.yaml"]
 
 
 def offline_catalog() -> Catalog:
@@ -29,9 +30,8 @@ def offline_catalog() -> Catalog:
     )
 
 
-def main() -> int:
-    catalog = offline_catalog()
-    eval_set = yaml.safe_load((HERE / "questions.yaml").read_text(encoding="utf-8"))
+def check_file(name: str, catalog: Catalog) -> list[str]:
+    eval_set = yaml.safe_load((HERE / name).read_text(encoding="utf-8"))
     problems = []
     for q in eval_set["questions"]:
         exp = q["expected"]
@@ -59,9 +59,17 @@ def main() -> int:
         except (InvalidSelection, UnknownValue) as err:
             problems.append(f"{q['id']}: {err}")
 
+    print(f"{name}: {len(eval_set['questions'])} questions checked, {len(problems)} problems")
+    return problems
+
+
+def main() -> int:
+    catalog = offline_catalog()
+    problems = []
+    for name in EVAL_FILES:
+        problems += [f"{name} {p}" for p in check_file(name, catalog)]
     for p in problems:
         print(p)
-    print(f"{len(eval_set['questions'])} questions checked, {len(problems)} problems")
     return 1 if problems else 0
 
 
