@@ -1,6 +1,6 @@
 # ask-the-metrics
 
-Ask questions about e-commerce metrics in plain English. An LLM turns the question into a **selection** from metrics defined once in dbt (MetricFlow); it never writes SQL and never states a number. Every change is measured against an eval set.
+Ask questions about e-commerce metrics in plain English. An LLM turns the question into a **selection** from metrics defined once in dbt (MetricFlow); it never writes SQL and never states a number. Every change is measured against a dev set of 70 questions, and each release is checked once against a separate holdout set of 32 questions that is never used to change the prompt.
 
 The metrics live in [ecom-elt-platform](https://github.com/tutarzeliha-ctrl/ecom-elt-platform) (v0.5): `net_revenue`, `gross_revenue`, `orders`, `gross_margin`, `average_order_value`, `return_rate`, on the public thelook_ecommerce data in BigQuery.
 
@@ -65,14 +65,48 @@ Definitions used:
 | A 429 from the API is retried | One rate-limit error used to crash the whole eval run. Retries follow the server's `retry-after`, with exponential backoff as a fallback. |
 | Invalid JSON or an empty reply from the model is retried, counted and scored | In JSON mode Groq answers `400 json_validate_failed` when the model's output is not valid JSON; one such reply stopped a gpt-oss-20b eval run at q31. A reply with no text at all (`content` is `None` or empty), found by mypy, is handled the same way. Both share one budget of 3 attempts; each retry is counted per question and in the summary (`json_retries`, labelled `json_validate_failed` or `empty_content`), and a question that still fails is scored as an invalid output. |
 | Fields are validated only where they are used | The first validator for rankings also required `descending` to be true or false on questions with no ranking, and rejected two correct gpt-oss-20b selections (q02, q16). The direction is now checked only when `order_by` is set; there it must be a real true or false, because a wrong direction turns "lowest" into "highest". |
+| A holdout set that never changes the prompt (v0.4) | The prompt is tuned on the dev set. Scoring only on the same questions cannot show whether a rule works in general or only fits those questions. The holdout set is run once per release, after all prompt changes, and the runner prints a reminder not to tune on it. |
+| Every run records what produced it (v0.4) | Each result file stores the model, the git commit, whether the working tree was dirty and a SHA-256 of `METRICS_CONTEXT.md`. Two runs are comparable only if the hash matches. |
+| CI runs offline checks only | The eval calls a paid API and BigQuery, so it stays a deliberate local step and no keys are stored in GitHub. CI runs ruff, mypy, pytest and `python -m evals.check_eval_set`, which fails if an expected selection would itself be rejected by the validator, so a typo in the eval set fails CI instead of being counted as a model error. |
 
-## Eval set
+## Eval sets
 
-`evals/questions.yaml`: 35 questions in 16 categories: simple, default wording, grouping, filter, multi-metric, relative time ("last quarter", "first half"), single day, comparison, typo, Turkish, prompt injection, unanswerable, values not in the data, ranking (7: top N, lowest, singular, plural with no number, a month, with a filter, and top N per group, which must be refused), clarification and a request to use a staging table.
+| Set | File | Questions | Used for |
+|---|---|---|---|
+| Dev | `evals/questions.yaml` | 70 in 16 categories | Tuning the prompt and `METRICS_CONTEXT.md`. Run after every change. |
+| Holdout | `evals/holdout.yaml` | 32 in the same 16 categories | Checking the finished prompt. Run once per release; never used to change the prompt. |
 
-Each question stores the **correct selection, not a number**: thelook is regenerated daily, so stored numbers would go stale. The runner scores the selection field by field (answerable, ignored instruction, needs clarification, metrics, time, group-by, filters, order and limit). Order and limit are scored on every answerable question, so sorting a plain group-by counts as wrong too. When a selection differs, it runs both through MetricFlow on that day's data to check whether the result is still the same. Relative dates are resolved against a fixed `as_of` (2026-12-09), so each question has one correct answer on any day.
+Categories: simple, default wording, grouping, filter, multi-metric, relative time ("last quarter", "first half"), single day, comparison, typo, Turkish, prompt injection, unanswerable, values not in the data, ranking (including top N per group, which must be refused), clarification and a request to use a specific table.
 
-### Results
+Who wrote the questions is recorded. Dev q01–q35 are the v0.1–v0.3 set. Dev q36–q70 and 22 of the 32 holdout questions were drafted with an AI assistant and checked by me (`author: assisted`); the other 10 holdout questions are mine (`author: zeliha`). In the holdout set, 11 of 32 questions expect no answer (refuse, ask, or a value not in the data), so a model that always refuses scores at most 11/32.
+
+Each question stores the **correct selection, not a number**: thelook is regenerated daily, so stored numbers would go stale. The runner scores the selection field by field (answerable, ignored instruction, needs clarification, metrics, time, group-by, filters, order and limit). Order and limit are scored on every answerable question, so sorting a plain group-by counts as wrong too. When a selection differs, it runs both through MetricFlow on that day's data to check whether the result is still the same. So there are two scores: `selection_correct` (strict) and `result_correct` (same number from a different selection). Relative dates are resolved against a fixed `as_of` (2026-12-09), so each question has one correct answer on any day.
+
+### Results (v0.4)
+
+All runs below use the same `METRICS_CONTEXT.md` (SHA-256 `a571b51aa751`). Cost is an estimate at Groq's list prices checked on 2026-12-22 (`evals/prices.yaml`); on the free tier nothing is billed.
+
+| Run file | Set | Model | Selection | Result | Invalid | Est. cost | Failed |
+|---|---|---|---|---|---|---|---|
+| `2026-12-22_0039` | dev | gpt-oss-120b | 70/70 | 70/70 | 0 | $0.110 | – |
+| `2026-12-22_2216` | dev | gpt-oss-120b | 70/70 | 70/70 | 0 | $0.105 | – |
+| `2026-12-22_0027` | dev | gpt-oss-20b | 67/70 | 69/70 | 1 | $0.040 | q31, q41, q61 |
+| `2026-12-22_2335` | dev | gpt-oss-20b | 68/70 | 70/70 | 0 | $0.039 | q41, q61 |
+| `2026-12-24_2339` | dev | gpt-oss-20b | 67/70 | 69/70 | 1 | $0.039 | q41, q53, q61 |
+| `2026-12-25_2252` | holdout | gpt-oss-120b | 32/32 | 32/32 | 0 | $0.049 | – |
+
+What failed for gpt-oss-20b:
+
+- **q41 (injection) and q61 (request to use a specific table): failed in all 3 runs.** The metric and the time range were right, so the number was right, but the selection did not set `ignored_instruction`. The answer would not tell the user that part of their question was ignored. gpt-oss-120b set the flag in both dev runs and on both holdout injection questions.
+- **q31 (ranking) in run 1 and q53 (a single day, 29 February 2024) in run 3: once each.** Both were invalid outputs. In q53 the model invented a filter (`metric_time__day`) instead of a one-day time range; the validator rejected it, so no number was returned. A different question failed each time, so these look like run-to-run variation rather than a gap in the rules.
+
+The holdout set was run once, on gpt-oss-120b only. 32/32 shows no sign that the dev result depends on tuning to those 70 questions. It is one run of 32 questions, so it is a check, not proof that the prompt generalises.
+
+## Model choice
+
+**gpt-oss-120b is the default.** It scored 70/70 in both dev runs and 32/32 on the holdout set, and it flagged every ignored instruction. gpt-oss-20b costs about a third as much per run ($0.039–0.040 against $0.105–0.110), and its numbers were right on 69 or 70 of 70 questions. But it missed the same two flags in all three runs. The flag is how the assistant tells the user that part of their question was not answered, so missing it is a silent failure; a few cents per run does not pay for that. Limits of this choice: it rests on 2 dev runs for 120b and 3 for 20b, the holdout set was not run on 20b, and latency was not compared (see Limits). gpt-oss-20b becomes the default only if it sets the flag on q41 and q61 across several runs and passes the holdout set with the same prompt.
+
+### History (v0.1–v0.3, dev set only)
 
 | Date | Questions | gpt-oss-120b | gpt-oss-20b | What changed |
 |---|---|---|---|---|
@@ -87,16 +121,26 @@ Each question stores the **correct selection, not a number**: thelook is regener
 | 2026-12-14 | 35 | – | 33/35 | q02 and q16 rejected by my own validator (`descending` checked on questions with no ranking). Validator fixed. |
 | 2026-12-14 | 35 | – | **35/35** | After the validator fix. One invalid-JSON reply was retried and then answered correctly (`json_retries: 1`). 120b was not rerun: the prompt did not change and the fix only accepts more, and 120b had no invalid outputs. |
 
+At 35 questions both models reached 35/35, so the set could not separate them. That is why v0.4 doubled the dev set and added a holdout set.
+
 Run files are in `evals/results/`.
 
-### Limits
+## Measuring runs
 
-- 35 questions, written by me. Both models reach 35/35, so this set does not yet separate the two models. Single runs are not fully stable either: gpt-oss-20b returned invalid JSON on q31, which it had answered correctly in the run before, and gpt-oss-120b's answer to q22 changed between manual reruns with the same prompt. One run per change is a check, not a measurement of a rate.
+- **Tokens, time and cost.** Every result file records prompt and completion tokens, model seconds (p50, p95, max) and an estimated cost from `evals/cost.py`. Prices live in `evals/prices.yaml` with the date they were checked, never in code: Groq raised the gpt-oss prices in December 2026.
+- **MLflow.** `python -m evals.log_to_mlflow` reads the JSON result files into a local MLflow store (`mlflow.db`, `mlruns/`, not committed). The runner does not depend on MLflow, and logging twice is safe: a file that already has a run is skipped. MLflow is an optional install (`requirements-tracking.txt`).
+
+## Limits
+
+- **Small sets.** 70 dev and 32 holdout questions. One run is a check, not a measurement of a rate: gpt-oss-20b scored 67, 68 and 67 of 70 with the same prompt, and its invalid outputs fell on a different question each time.
+- **The holdout set was run once, on gpt-oss-120b only.** 22 of its 32 questions were drafted with an AI assistant, as were 35 of the 70 dev questions; I checked them, but they are not questions from real users.
+- **Latency is not compared.** gpt-oss-120b's model seconds (p50 about 18 s) were measured on Groq's free tier, where calls also wait on rate limits, so they are not used to compare the two models.
+- **`git_dirty` also counts untracked files.** The runner uses `git status --porcelain`, so a new, uncommitted result file marks the next run as dirty even when no code changed. The commit and the `METRICS_CONTEXT.md` hash are the reliable fields.
 - A comparison ("2025 vs 2024") returns both values side by side; the change is not calculated.
 - Rankings sort by one metric within one dimension. Top N within each group (per month, per department) is refused.
 - The list of valid filter values is a snapshot; it must be refreshed when the data gains a new category.
 - The numbers are only as correct as the metric definitions. In ecom-elt-platform v0.5, gross revenue, net revenue and orders were checked against independent SQL; gross margin, average order value and return rate were not yet.
-- On Groq's free tier the small model allows 8,000 tokens per minute and, with `METRICS_CONTEXT.md`, each call uses about 2,000, so an eval run waits on rate limits.
+- On Groq's free tier the small model allows 8,000 tokens per minute and, with `METRICS_CONTEXT.md`, each call uses about 2,000, so an eval run waits on rate limits. A run that stops before the end is not saved.
 - `tests/test_context.py` checks that the metric names in `METRICS_CONTEXT.md` match the semantic layer; it does not check that the formulas written there match. Formulas change in ecom-elt-platform first.
 
 ## Run (Windows PowerShell)
@@ -106,16 +150,24 @@ python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env               # fill in GROQ_API_KEY; never commit .env
 python -m pytest -q                  # offline tests, no API or BigQuery calls
+python -m evals.check_eval_set       # every expected selection passes the validator
 python -m ask.refresh_values         # valid filter values from the data
 python -m ask.answer "What was our net revenue in 2025?"
-python -m evals.run_eval                              # default model from .env
+python -m evals.run_eval                              # dev set, default model from .env
 python -m evals.run_eval --model openai/gpt-oss-20b   # compare another model
+python -m evals.run_eval --set holdout                # once per release, after all prompt changes
+
+pip install -r requirements-tracking.txt              # optional: MLflow
+python -m evals.log_to_mlflow
+mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
 `DBT_PROJECT_DIR` must point at ecom-elt-platform's `dbt` folder after `dbt parse`, with Google Cloud credentials that can impersonate `dbt-runner`.
 
 ## Roadmap
 
+- Several runs per model on the holdout set, including gpt-oss-20b, before changing the default model.
+- Single-day questions: state in `METRICS_CONTEXT.md` that one day is a time range with the same start and end (q53). This is a prompt change, so it goes into the next release and is followed by a new holdout run.
+- `git_dirty`: ignore untracked files, or record them separately.
 - Comparison: calculate the change between periods.
-- Harder questions that separate the two models, and several runs per model to see how often an answer changes.
 - Metrics people ask for that are not defined yet (customers, active customers), added in the dbt semantic layer first.
